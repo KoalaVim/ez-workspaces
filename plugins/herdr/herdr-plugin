@@ -12,6 +12,11 @@
 # ../../herdr/config.toml for the same reason: herdr's own worktree creation
 # puts checkouts under ~/.herdr/worktrees, which ez would never list.
 #
+# Two backends: the herdr TUI (`herdr`, the default) and the herdr desktop app
+# (`herdr-app`), which shows a checkout as a space. The app is used when ez runs
+# outside the TUI and either inside an app terminal (HC_TERMINAL_ID) or with the
+# app open and no TUI server running.
+#
 # Modelled on the bundled zellij plugin, minus its ~100 lines of socket-name
 # budgeting — herdr addresses workspaces by id, so there is no name length
 # limit to work around.
@@ -25,6 +30,7 @@ SESSION_NAME=$(jq -r '.session.name // empty' <<<"$REQUEST")
 SESSION_PATH=$(jq -r '.session.path // .repo.path' <<<"$REQUEST")
 CLOSE_ON_DELETE=$(jq -r '.config.user_config.close_workspace_on_delete // "true"' <<<"$REQUEST")
 INSIDE_HERDR=${HERDR_PANE_ID:+true}
+INSIDE_APP=${HC_TERMINAL_ID:+true}
 
 ok() { echo '{"success": true}'; }
 
@@ -147,6 +153,42 @@ open_and_attach_cmd() {
     printf '%s && herdr' "$(open_cmd)"
 }
 
+# --- herdr desktop app -------------------------------------------------------
+# `herdr-app` talks to the open window ($HERDR_APP_HOME/herdr-app.sock); there
+# is nothing to attach to, so the commands never end in `&& herdr`.
+
+app_running() {
+    command -v herdr-app >/dev/null 2>&1 && herdr-app status >/dev/null 2>&1
+}
+
+use_app() {
+    [ "$INSIDE_HERDR" = "true" ] && return 1
+    app_running || return 1
+    [ "$INSIDE_APP" = "true" ] && return 0
+    ! { herdr_available && server_running; }
+}
+
+# The app's space showing a folder, empty if none.
+space_for_path() {
+    herdr-app ls 2>/dev/null |
+        jq -r --arg p "$1" '[.spaces // [] | .[] | select(.folder == $p) | .id] | .[0] // empty' 2>/dev/null || true
+}
+
+app_do() {
+    printf 'herdr-app do %q %q >/dev/null' "$1" "$2"
+}
+
+# Select the session's space, or open one on its folder (shown at once).
+app_open_cmd() {
+    local sp
+    sp=$(space_for_path "$SESSION_PATH")
+    if [ -n "$sp" ]; then
+        app_do space.select "$(jq -cn --arg id "$sp" '{id: $id}')"
+    else
+        app_do space.new "$(jq -cn --arg f "$SESSION_PATH" '{folder: $f}')"
+    fi
+}
+
 # A multiplexer that is not installed, or not running, must never be the reason
 # an ez session fails to be created. The bundled plugins take the same line.
 guard() {
@@ -160,6 +202,52 @@ guard() {
     fi
     return 0
 }
+
+# The desktop app's side of every hook; returns 1 when the app is not in use.
+app_hook() {
+    use_app || return 1
+    case "$HOOK" in
+    on_session_enter | on_bind)
+        # keep_cwd: the space opens in the app, so the shell that ran ez stays put.
+        jq -n --arg cmd "$(app_open_cmd)" --arg p "$SESSION_PATH" \
+            '{success: true, post_shell_commands: [$cmd], accept: true, keep_cwd: true, session_mutations: {plugin_state: {herdr_path: $p}}}'
+        ;;
+    on_session_delete)
+        if [ "$CLOSE_ON_DELETE" = "true" ]; then
+            local sp
+            sp=$(space_for_path "$SESSION_PATH")
+            if [ -n "$sp" ]; then
+                dbg "closing herdr-app space $sp for $SESSION_PATH"
+                herdr-app do space.close "$(jq -cn --arg id "$sp" '{id: $id, confirmed: true}')" >/dev/null 2>&1 || true
+            fi
+        fi
+        ok
+        ;;
+    on_session_rename)
+        local new_name old_path sp
+        new_name=$(jq -r '.rename_context.new_name // empty' <<<"$REQUEST")
+        old_path=$(jq -r '.rename_context.old_path // empty' <<<"$REQUEST")
+        sp=$(space_for_path "${old_path:-$SESSION_PATH}")
+        [ -n "$sp" ] || sp=$(space_for_path "$SESSION_PATH")
+        if [ -n "$sp" ] && [ -n "$new_name" ]; then
+            dbg "renaming herdr-app space $sp -> $new_name"
+            herdr-app do space.rename "$(jq -cn --arg id "$sp" --arg n "$new_name" '{id: $id, name: $n}')" >/dev/null 2>&1 || true
+        fi
+        ok
+        ;;
+    on_attached_sessions)
+        herdr-app ls 2>/dev/null | jq -c --argjson req "$REQUEST" '
+            ([.spaces // [] | .[] | .folder // empty]) as $open |
+            {success: true, attached_sessions: [$req.sessions[]? | select(.path != null and (.path as $p | $open | index($p) != null)) | .id]}
+        ' 2>/dev/null || echo '{"success": true, "attached_sessions": []}'
+        ;;
+    *)
+        return 1
+        ;;
+    esac
+}
+
+[ "$HOOK" = "on_session_create" ] || [ "$HOOK" = "on_session_exit" ] || ! app_hook || exit 0
 
 case "$HOOK" in
 on_session_create)

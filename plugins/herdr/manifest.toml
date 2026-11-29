@@ -1,6 +1,6 @@
 name = "herdr"
-version = "0.1.0"
-description = "Manages herdr workspaces for ez sessions"
+version = "0.2.0"
+description = "Manages herdr workspaces (TUI) or spaces (desktop app) for ez sessions"
 hooks = [
     "on_session_create",
     "on_session_delete",

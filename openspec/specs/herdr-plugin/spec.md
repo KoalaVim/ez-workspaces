@@ -91,3 +91,18 @@ On `on_session_exit`, the plugin SHALL return `{success: true}` without closing 
 #### Scenario: Exiting preserves workspace
 - **WHEN** `on_session_exit` fires
 - **THEN** the plugin returns `{success: true}` and takes no action on the herdr workspace
+
+### Requirement: Herdr desktop app backend
+When ez runs outside the herdr TUI (no `HERDR_PANE_ID`) and the herdr desktop app answers `herdr-app status`, the plugin SHALL act on the app instead of the TUI if ez runs inside an app terminal (`HC_TERMINAL_ID` set) or no herdr TUI server is running. The app shows a checkout as a space, found by `herdr-app ls` where the space's `folder` equals the session path. Inside the TUI the plugin SHALL behave as before.
+
+#### Scenario: Enter or bind selects an open space
+- **WHEN** `on_session_enter` or `on_bind` fires in the app and a space shows the session path
+- **THEN** the plugin returns `accept: true`, `keep_cwd: true` and a `post_shell_commands` entry running `herdr-app do space.select {"id": <space id>}`
+
+#### Scenario: Enter or bind opens a new space
+- **WHEN** `on_session_enter` or `on_bind` fires in the app and no space shows the session path
+- **THEN** the `post_shell_commands` entry runs `herdr-app do space.new {"folder": <session path>}`
+
+#### Scenario: Delete, rename and attached sessions
+- **WHEN** `on_session_delete` (with `close_workspace_on_delete`), `on_session_rename` or `on_attached_sessions` fires in the app
+- **THEN** the plugin closes the session's space (`space.close` with `confirmed: true`), renames it (`space.rename`), or reports the sessions whose path is a space's folder
