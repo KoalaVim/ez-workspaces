@@ -19,6 +19,7 @@ enum CurrentSessionSource {
     Tmux(PathBuf),
     Zellij(PathBuf),
     Worktree(PathBuf),
+    HerdrSpace(PathBuf),
 }
 
 impl CurrentSessionSource {
@@ -27,12 +28,16 @@ impl CurrentSessionSource {
             Self::Tmux(_) => "tmux @ez_session_path",
             Self::Zellij(_) => "zellij session name",
             Self::Worktree(_) => "current directory",
+            Self::HerdrSpace(_) => "herdr-app space folder",
         }
     }
 
     fn path(&self) -> &Path {
         match self {
-            Self::Tmux(path) | Self::Zellij(path) | Self::Worktree(path) => path,
+            Self::Tmux(path)
+            | Self::Zellij(path)
+            | Self::Worktree(path)
+            | Self::HerdrSpace(path) => path,
         }
     }
 }
@@ -176,15 +181,52 @@ pub(crate) fn resolve_current_session(repo_arg: Option<&str>) -> Result<CurrentS
         cwd.display()
     );
     if let Some((repo_entry, session)) = find_session_by_path(&repos, &cwd)? {
-        return Ok(CurrentSessionTarget {
-            repo_entry,
-            session,
-            source: CurrentSessionSource::Worktree(cwd),
-        });
+        let session_root = session_path(&session, &repo_entry).map(normalize_path);
+        match (nearest_checkout_root(&cwd), session_root) {
+            // A separate checkout nested inside the session (e.g. a worktree
+            // under `.claude/worktrees/`) is not that session: matching by path
+            // prefix alone would claim it for the enclosing repo.
+            (Some(checkout), Some(root)) if is_nested_checkout(&checkout, &root) => {
+                log::debug!(
+                    "current directory is in checkout {} nested inside session {}; not matching it",
+                    checkout.display(),
+                    root.display()
+                );
+            }
+            _ => {
+                return Ok(CurrentSessionTarget {
+                    repo_entry,
+                    session,
+                    source: CurrentSessionSource::Worktree(cwd),
+                });
+            }
+        }
+    }
+
+    // The herdr desktop app runs no multiplexer, but each terminal knows its id
+    // and every space has one folder. This comes after the current directory on
+    // purpose: a tab can sit on another worktree than its space's folder, and
+    // the shell's own directory is the better answer whenever it has one.
+    if let Some(folder) = herdr_space_folder() {
+        log::debug!(
+            "resolving current session from herdr-app space folder: {}",
+            folder.display()
+        );
+        if let Some((repo_entry, session)) = find_session_by_path(&repos, &folder)? {
+            return Ok(CurrentSessionTarget {
+                repo_entry,
+                session,
+                source: CurrentSessionSource::HerdrSpace(folder),
+            });
+        }
+        log::debug!(
+            "herdr-app space folder did not match any registered session: {}",
+            folder.display()
+        );
     }
 
     Err(EzError::SessionNotFound(
-        "current session (tmux user options, zellij session name, and current directory did not match any registered session)".into(),
+        "current session (tmux user options, zellij session name, current directory, and herdr-app space folder did not match any registered session)".into(),
     ))
 }
 
@@ -259,6 +301,54 @@ fn zellij_session_name() -> Option<String> {
     } else {
         Some(name)
     }
+}
+
+/// The folder of the herdr-app space holding this terminal, if running in one.
+///
+/// herdr-core sets `HC_TERMINAL_ID` in every terminal it runs; `herdr-app ls`
+/// lists the open window's spaces with their tabs' terminals.
+fn herdr_space_folder() -> Option<PathBuf> {
+    let terminal = std::env::var("HC_TERMINAL_ID").ok()?;
+    let terminal = terminal.trim();
+    if terminal.is_empty() {
+        return None;
+    }
+
+    let output = match Command::new("herdr-app").arg("ls").output() {
+        Ok(output) => output,
+        Err(err) => {
+            log::debug!("failed to run herdr-app ls: {err}");
+            return None;
+        }
+    };
+    if !output.status.success() {
+        return None;
+    }
+
+    let listing: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
+    space_folder_for_terminal(&listing, terminal)
+}
+
+/// The folder of the space in a `herdr-app ls` listing that holds `terminal`.
+fn space_folder_for_terminal(listing: &serde_json::Value, terminal: &str) -> Option<PathBuf> {
+    listing
+        .get("spaces")?
+        .as_array()?
+        .iter()
+        .find(|space| {
+            space
+                .get("tabs")
+                .and_then(|tabs| tabs.as_array())
+                .into_iter()
+                .flatten()
+                .filter_map(|tab| tab.get("terminals")?.as_array())
+                .flatten()
+                .any(|t| t.get("terminal").and_then(|v| v.as_str()) == Some(terminal))
+        })?
+        .get("folder")?
+        .as_str()
+        .filter(|f| !f.is_empty())
+        .map(PathBuf::from)
 }
 
 /// Find the session whose multiplexer name is `mux_name`, in either the full or
@@ -347,14 +437,85 @@ fn normalize_path(path: &Path) -> PathBuf {
     crate::paths::normalize(path)
 }
 
+/// The closest directory at or above `path` holding a `.git` (a repo's
+/// directory or a worktree's file).
+fn nearest_checkout_root(path: &Path) -> Option<PathBuf> {
+    let path = normalize_path(path);
+    path.ancestors()
+        .find(|dir| dir.join(".git").exists())
+        .map(Path::to_path_buf)
+}
+
+/// Is `checkout` a different checkout lying strictly inside `session_root`?
+fn is_nested_checkout(checkout: &Path, session_root: &Path) -> bool {
+    checkout != session_root && checkout.starts_with(session_root)
+}
+
 fn path_matches_current(current_path: &Path, session_path: &Path) -> bool {
     current_path == session_path || current_path.starts_with(session_path)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{encode_mux_name, mux_name_matches, path_matches_current};
-    use std::path::Path;
+    use super::{
+        encode_mux_name, is_nested_checkout, mux_name_matches, nearest_checkout_root,
+        path_matches_current, space_folder_for_terminal,
+    };
+
+    #[test]
+    fn nested_checkout_inside_session_is_detected() {
+        let root = Path::new("/w/drift");
+        assert!(is_nested_checkout(
+            Path::new("/w/drift/.claude/worktrees/x"),
+            root
+        ));
+        assert!(!is_nested_checkout(Path::new("/w/drift"), root));
+        assert!(!is_nested_checkout(Path::new("/w/other"), root));
+    }
+
+    #[test]
+    fn nearest_checkout_root_finds_worktree_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let wt = repo.join(".claude/worktrees/x");
+        std::fs::create_dir_all(repo.join(".git")).unwrap();
+        std::fs::create_dir_all(wt.join("src")).unwrap();
+        std::fs::write(wt.join(".git"), "gitdir: elsewhere").unwrap();
+
+        let found = nearest_checkout_root(&wt.join("src")).unwrap();
+        assert!(found.ends_with(".claude/worktrees/x"));
+        let found = nearest_checkout_root(&repo.join(".claude")).unwrap();
+        assert!(found.ends_with("repo"));
+    }
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn herdr_space_folder_found_by_terminal() {
+        let listing = serde_json::json!({"spaces": [
+            {"folder": "/a", "tabs": [{"terminals": [{"terminal": "t1"}]}]},
+            {"folder": "/b", "tabs": [
+                {"terminals": [{"terminal": "t2"}]},
+                {"terminals": [{"terminal": "t3"}, {"terminal": "t4"}]}
+            ]}
+        ]});
+        assert_eq!(
+            space_folder_for_terminal(&listing, "t1"),
+            Some(PathBuf::from("/a"))
+        );
+        assert_eq!(
+            space_folder_for_terminal(&listing, "t4"),
+            Some(PathBuf::from("/b"))
+        );
+        assert_eq!(space_folder_for_terminal(&listing, "t9"), None);
+    }
+
+    #[test]
+    fn herdr_space_without_folder_is_ignored() {
+        let listing = serde_json::json!({"spaces": [
+            {"folder": null, "tabs": [{"terminals": [{"terminal": "t1"}]}]}
+        ]});
+        assert_eq!(space_folder_for_terminal(&listing, "t1"), None);
+    }
 
     // The shortened names below were produced by `fit_name` in
     // plugins/zellij/zellij-plugin under a 24-byte budget (macOS default

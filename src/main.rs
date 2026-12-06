@@ -119,7 +119,8 @@ fn main() {
 
 fn cd_to_session(cd_file: Option<&std::path::Path>) -> error::Result<()> {
     // Multiplexer-agnostic: tmux user options, then the zellij session name,
-    // then the working directory (see session::current::resolve_current_session).
+    // then the working directory, then the herdr-app space folder (see
+    // session::current::resolve_current_session).
     let target = session::current::resolve_current_session(None)?;
     let path = target
         .session

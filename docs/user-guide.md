@@ -353,7 +353,7 @@ From any pane inside a multiplexer session created by the tmux or zellij plugin,
 ez cd-to-session
 ```
 
-This resolves the current session — from the tmux `@ez_session_path` user option, from the zellij session name, or from the working directory — and `cd`s your shell to its worktree (via the shell wrapper installed by `ez init-shell`). Useful after navigating elsewhere or when opening a new pane that didn't inherit the cwd.
+This resolves the current session — from the tmux `@ez_session_path` user option, from the zellij session name, from the working directory, or from the folder of the herdr-app space the terminal is in — and `cd`s your shell to its worktree (via the shell wrapper installed by `ez init-shell`). Useful after navigating elsewhere or when opening a new pane that didn't inherit the cwd.
 
 > Under tmux, the option is only set when the tmux session is created by the plugin (on `session new`, the `Ctrl-a` bind, or the tmux view). Pre-existing sessions created before this feature won't have it — recreate them or trigger `Ctrl-a` from the picker to stamp it. Under zellij nothing is stamped: identification comes from the session's name, so any session the plugin created is recognized.
 
