@@ -5,6 +5,7 @@ use ratatui::Frame;
 
 use super::keymap::RowCtx;
 use super::{draw, find_level, App, Msg, FIRST_PAINT_WAIT};
+use crate::browser::domain::session_rows::merge_job_rows;
 use crate::browser::domain::Level as Severity;
 use crate::browser::tui::event::{Flow, Handler};
 use crate::browser::tui::keys::Key;
@@ -85,7 +86,13 @@ impl Handler for App {
                     loaded.rows.len(),
                     pending.len()
                 );
-                l.list.set_rows(loaded.rows);
+                let rows = match (&loaded.repo, &l.repo) {
+                    (Some(repo), _) | (None, Some(repo)) if l.is_sessions() => {
+                        merge_job_rows(loaded.rows, &self.jobs.of_repo(&repo.id))
+                    }
+                    _ => loaded.rows,
+                };
+                l.list.set_rows(rows);
                 l.loading = false;
                 l.stale = false;
                 if let Some(entry) = loaded.repo.as_ref().filter(|_| partial) {
@@ -132,6 +139,7 @@ impl Handler for App {
                 self.first_paint_at = None;
             }
             Msg::Branch { level } => self.branch_resolved(level),
+            Msg::Jobs(list) => self.on_jobs(list),
             Msg::Preview {
                 key,
                 data_gen,

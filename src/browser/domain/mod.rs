@@ -83,6 +83,8 @@ pub enum RowKind {
     Label { children: Vec<Row> },
     /// An item returned by a plugin view.
     PluginItem,
+    /// A background job (session create/delete) of this repo.
+    Job(Box<crate::jobs::Job>),
     /// A row restored from the snapshot (display only until fresh rows replace
     /// it); the payload is the kind tag it was saved with.
     Cached(String),

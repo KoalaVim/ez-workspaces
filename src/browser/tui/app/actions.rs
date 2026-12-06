@@ -45,6 +45,7 @@ impl Env<'_> {
             selector: self.selector,
             plugin_binds: self.binds,
             post_cmd_file: self.post_cmd_file,
+            background_jobs: true,
         }
     }
 }
@@ -111,6 +112,13 @@ impl App {
                             .unwrap_or_default(),
                     )
                 })
+            }
+            RowKind::Job(job) if spec == self.config.keybinds.delete_session => {
+                if job.effective_status() == crate::jobs::JobStatus::Running {
+                    return self.job_selected(&job);
+                }
+                self.dismiss_job(&job);
+                Ok(Flow::Continue)
             }
             RowKind::UnmanagedWorktree { path, branch }
                 if spec == self.config.keybinds.delete_session =>
@@ -192,7 +200,7 @@ impl App {
     }
 
     /// Paint the current screen and keep it as the backdrop modals are drawn over.
-    fn freeze_frame(&mut self) -> Result<()> {
+    pub(super) fn freeze_frame(&mut self) -> Result<()> {
         let shared = Rc::clone(&self.shared);
         let mut term = shared.borrow_mut();
         let frame = term.terminal().draw(|f| self.draw(f))?;

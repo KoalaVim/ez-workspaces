@@ -31,6 +31,8 @@ pub enum Msg {
     Branch {
         level: u64,
     },
+    /// The background job records changed (all repos).
+    Jobs(Vec<crate::jobs::Job>),
     /// A slow preview section finished (`index` is its segment).
     Preview {
         key: String,

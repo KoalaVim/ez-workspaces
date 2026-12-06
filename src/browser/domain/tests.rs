@@ -315,6 +315,7 @@ fn with_ctx<T>(selector: &MockSelector, f: impl FnOnce(&ActionCtx<'_>) -> T) -> 
         selector,
         plugin_binds: &[],
         post_cmd_file: None,
+        background_jobs: false,
     };
     f(&ctx)
 }

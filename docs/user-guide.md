@@ -416,7 +416,15 @@ ez config set on_create tmux
 ez --on-create tmux session new my-feature
 ```
 
-In the interactive picker, when `on_create` is set, **Alt-n** creates the session, performs the action, and exits (just like pressing Enter on an existing session). With `"none"` (default) it stays in the picker as it does today.
+In the fzf picker, when `on_create` is set, **Alt-n** creates the session, performs the action, and exits (just like pressing Enter on an existing session). With `"none"` (default) it stays in the picker as it does today.
+
+#### Background jobs (native picker)
+
+In the native picker, creating and deleting a session run their plugin hooks as a **background job**: a detached `ez job run` process that keeps going even if you quit ez. The prompts (name, branch conflict, base branch, delete confirmation) still happen up front; then the list shows a placeholder row with a spinner and the running plugin's latest output, and the preview pane shows the job log.
+
+- When a create finishes, ez reports "<name> is ready" and the row becomes a normal session. If `on_create` is a plugin bind (e.g. `herdr`, `tmux`), the job runs that bind itself with `bind_context.background = true` and runs its post-exit commands inline; with `cd` or `none` you press Enter on the new row when you want to go in.
+- A failed job stays as a red row with the plugin's last error line. Press **Enter** on it to show the log or dismiss it (or the delete key to dismiss).
+- Job records and logs live in `<data_dir>/jobs/`; finished ones are removed once a picker has reported them.
 
 If the named bind is unavailable (plugin disabled, tmux not installed), ez silently falls back to `cd`.
 

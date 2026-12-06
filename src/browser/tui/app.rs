@@ -8,6 +8,7 @@
 mod actions;
 mod draw;
 mod handler;
+mod jobs;
 mod keymap;
 mod loader;
 mod snapshot_io;
@@ -88,6 +89,8 @@ struct App {
     /// Without a snapshot the first frame waits for fresh rows (at most
     /// [`FIRST_PAINT_WAIT`]) instead of showing an empty list.
     first_paint_at: Option<Instant>,
+    /// Background jobs shown in session lists.
+    jobs: self::jobs::Jobs,
 }
 
 const FIRST_PAINT_WAIT: Duration = Duration::from_millis(1000);
@@ -128,6 +131,7 @@ impl App {
         })));
         let config = Arc::new(config);
         let pool = Pool::new(tx.clone());
+        self::jobs::start_poller(tx.clone());
         let loader = Loader {
             config: Arc::clone(&config),
             cache: Arc::new(BranchCache::lazy()),
@@ -163,6 +167,7 @@ impl App {
             branch_inflight: 0,
             branch_pending: HashMap::new(),
             first_paint_at: (!seeded).then(Instant::now),
+            jobs: Default::default(),
         };
         if let Some(dir) = start.drill {
             app.open_dir(&dir);
@@ -315,6 +320,7 @@ impl App {
             RowKind::Session { .. } | RowKind::UnmanagedWorktree { .. } => {
                 return self.accept_selected();
             }
+            RowKind::Job(job) => return self.job_selected(&job),
             RowKind::PluginItem => {
                 if let Some(ViewKind::Plugin(info)) = view {
                     return self.plugin_select(info, &row);

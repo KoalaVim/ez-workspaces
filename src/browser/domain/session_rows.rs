@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use colored::Colorize;
 
+use crate::jobs::{Job, JobStatus};
 use crate::repo::model::RepoEntry;
 use crate::session::tree::{format_session_tree_line, TreeNode};
 use crate::session::WorktreeInfo;
@@ -124,4 +125,187 @@ pub(crate) fn session_rows(
         }
     }
     rows
+}
+
+/// Prefix of the value of background-job rows (followed by the job id).
+pub(crate) const JOB_PREFIX: &str = "__job__:";
+/// Placeholder glyph of a running job; the native list swaps it for the
+/// current spinner frame when drawing.
+pub(crate) const JOB_SPIN: &str = "⠋";
+
+/// `rows` with one row per job: under the parent session when it is listed,
+/// otherwise at the end of the managed sessions. Old job rows are replaced.
+pub(crate) fn merge_job_rows(rows: Vec<Row>, jobs: &[Job]) -> Vec<Row> {
+    let mut rows: Vec<Row> = rows
+        .into_iter()
+        .filter(|r| !matches!(r.kind, RowKind::Job(_)))
+        .collect();
+    for job in jobs {
+        let under_parent = job.parent_id.as_ref().and_then(|pid| {
+            rows.iter().position(
+                |r| matches!(&r.kind, RowKind::Session { session, .. } if &session.id == pid),
+            )
+        });
+        let pos = match under_parent {
+            Some(p) => {
+                let mut q = p + 1;
+                while q < rows.len() && matches!(rows[q].kind, RowKind::Job(_)) {
+                    q += 1;
+                }
+                q
+            }
+            None => rows
+                .iter()
+                .position(|r| matches!(r.kind, RowKind::Header))
+                .unwrap_or(rows.len()),
+        };
+        rows.insert(pos, job_row(job));
+    }
+    rows
+}
+
+fn job_row(job: &Job) -> Row {
+    let verb = if job.is_create() {
+        "creating"
+    } else {
+        "deleting"
+    };
+    // `verb` is the progressive form for running rows; failures use `Job::verb`.
+    let display = match job.effective_status() {
+        JobStatus::Running => {
+            let stage = if job.stage.is_empty() {
+                format!("{verb}…")
+            } else {
+                format!("{verb} · {}", one_line(&job.stage, 60))
+            };
+            format!(
+                "  {} {}  {}",
+                JOB_SPIN.cyan(),
+                job.session_name.bold().dimmed(),
+                stage.dimmed()
+            )
+        }
+        JobStatus::Failed => format!(
+            "  {} {}  {}  {}",
+            "✗".red().bold(),
+            job.session_name.bold().red(),
+            format!(
+                "{} failed: {}",
+                job.verb(),
+                one_line(&job.failure_summary(), 60)
+            )
+            .red(),
+            "(enter: log / dismiss)".dimmed()
+        ),
+        JobStatus::Done => format!(
+            "  {} {}  {}",
+            "✓".green(),
+            job.session_name.bold(),
+            "done".dimmed()
+        ),
+    };
+    Row {
+        display,
+        value: format!("{JOB_PREFIX}{}", job.id),
+        kind: RowKind::Job(Box::new(job.clone())),
+    }
+}
+
+/// First line of `text`, cut to `max` characters.
+fn one_line(text: &str, max: usize) -> String {
+    let line = text.lines().next().unwrap_or_default().trim();
+    if line.chars().count() > max {
+        let cut: String = line.chars().take(max.saturating_sub(1)).collect();
+        format!("{cut}…")
+    } else {
+        line.to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jobs::JobKind;
+    use crate::session::model::Session;
+    use std::collections::HashMap;
+
+    fn session(id: &str, parent: Option<&str>) -> Session {
+        Session {
+            id: id.into(),
+            name: id.into(),
+            parent_id: parent.map(Into::into),
+            path: None,
+            env: HashMap::new(),
+            plugin_state: HashMap::new(),
+            labels: Vec::new(),
+            created_at: chrono::Utc::now(),
+            is_default: parent.is_none(),
+            bare: false,
+            last_accessed: None,
+        }
+    }
+
+    fn session_row(s: &Session) -> Row {
+        Row {
+            display: s.name.clone(),
+            value: s.id.clone(),
+            kind: RowKind::Session {
+                repo: RepoEntry {
+                    id: "r".into(),
+                    name: "r".into(),
+                    path: "/r".into(),
+                    registered_at: chrono::Utc::now(),
+                    is_git: true,
+                },
+                session: Box::new(s.clone()),
+                target_dir: "/r".into(),
+            },
+        }
+    }
+
+    fn create_job(name: &str, parent: &str) -> Job {
+        let s = session(name, Some(parent));
+        Job::new(
+            "r",
+            &s,
+            JobKind::Create {
+                session: Box::new(s.clone()),
+                on_create: None,
+            },
+        )
+    }
+
+    #[test]
+    fn job_rows_go_under_their_parent_and_replace_old_ones() {
+        let main = session("main", None);
+        let other = session("other", Some("main"));
+        let rows = vec![session_row(&main), session_row(&other)];
+        let jobs = [create_job("a", "main"), create_job("b", "main")];
+
+        let merged = merge_job_rows(rows, &jobs);
+        let values: Vec<&str> = merged.iter().map(|r| r.value.as_str()).collect();
+        assert_eq!(values[0], "main");
+        assert!(values[1].starts_with(JOB_PREFIX) && merged[1].display.contains('a'));
+        assert!(values[2].starts_with(JOB_PREFIX) && merged[2].display.contains('b'));
+        assert_eq!(values[3], "other");
+
+        // Re-merging with fewer jobs drops the stale rows.
+        let again = merge_job_rows(merged, &jobs[1..]);
+        assert_eq!(again.len(), 3);
+    }
+
+    #[test]
+    fn orphan_job_rows_go_before_the_unmanaged_header() {
+        let rows = vec![
+            session_row(&session("main", None)),
+            Row {
+                display: "──".into(),
+                value: "__header__".into(),
+                kind: RowKind::Header,
+            },
+        ];
+        let merged = merge_job_rows(rows, &[create_job("x", "gone")]);
+        assert!(matches!(merged[1].kind, RowKind::Job(_)));
+        assert!(matches!(merged[2].kind, RowKind::Header));
+    }
 }

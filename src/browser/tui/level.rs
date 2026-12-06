@@ -10,7 +10,7 @@ use std::time::Instant;
 use super::list::FilteredList;
 use crate::browser::domain::rows;
 use crate::browser::domain::session_rows::session_rows;
-use crate::browser::domain::Row;
+use crate::browser::domain::{Row, RowKind};
 use crate::browser::git::read_head_branch;
 use crate::browser::session_loop::touch_last_accessed;
 use crate::browser::{resolve_repo_entry, BranchCache, SortMode};
@@ -234,6 +234,21 @@ impl Level {
                     session_id: None,
                     // fzf hands the quoted first field to `{}`.
                     cmd: Some(template.replace("{}", &shell_quote(&row.value))),
+                })
+            }
+            Source::Sessions(_) if matches!(row.kind, RowKind::Job(_)) => {
+                let RowKind::Job(job) = &row.kind else {
+                    return None;
+                };
+                let log = job.log_path().ok()?;
+                Some(PreviewReq {
+                    path: PathBuf::new(),
+                    session_actions: false,
+                    session_id: None,
+                    cmd: Some(format!(
+                        "tail -n 200 {} 2>/dev/null",
+                        shell_quote(&log.to_string_lossy())
+                    )),
                 })
             }
             Source::Sessions(_) => Some(PreviewReq {

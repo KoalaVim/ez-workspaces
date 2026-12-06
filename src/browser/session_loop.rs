@@ -44,6 +44,7 @@ pub(crate) fn session_action_loop(
         selector,
         plugin_binds: &plugin_binds,
         post_cmd_file,
+        background_jobs: false,
     };
     let target = EffectTarget {
         cd_file,

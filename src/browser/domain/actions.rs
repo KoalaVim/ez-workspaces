@@ -13,6 +13,7 @@ use colored::Colorize;
 
 use crate::config::model::EzConfig;
 use crate::error::Result;
+use crate::jobs;
 use crate::plugin::{self, PluginBindInfo};
 use crate::repo;
 use crate::repo::model::RepoEntry;
@@ -33,6 +34,9 @@ pub(crate) struct ActionCtx<'a> {
     pub plugin_binds: &'a [PluginBindInfo],
     /// Present when the shell wrapper accepts post-exit commands.
     pub post_cmd_file: Option<&'a Path>,
+    /// Run the hook work of session create/delete as detached background
+    /// jobs (the native browser shows their progress as rows).
+    pub background_jobs: bool,
 }
 
 impl ActionCtx<'_> {
@@ -205,6 +209,9 @@ fn new_child(ctx: &ActionCtx<'_>, selected: &Session) -> Result<Vec<Effect>> {
                 .as_ref()
                 .map(|pr| pr.to_session_env())
                 .unwrap_or_default();
+            if let Some(effects) = create_in_background(ctx, selected, &name, env.clone())? {
+                return Ok(effects);
+            }
             let created =
                 session::create_child_session(&ctx.repo_entry.id, &selected.id, &name, false, env)?;
             let message = format!(
@@ -217,6 +224,43 @@ fn new_child(ctx: &ActionCtx<'_>, selected: &Session) -> Result<Vec<Effect>> {
         }
         session::name_builder::NamePromptResult::Cancelled => Ok(Vec::new()),
     }
+}
+
+/// With background jobs on: prepare the session here (prompts included),
+/// then hand the hook work to a detached job. `None` when the create should
+/// run inline instead (background jobs off, or nothing slow to run).
+fn create_in_background(
+    ctx: &ActionCtx<'_>,
+    selected: &Session,
+    name: &str,
+    env: HashMap<String, String>,
+) -> Result<Option<Vec<Effect>>> {
+    if !ctx.background_jobs || !ctx.repo_entry.is_git {
+        return Ok(None);
+    }
+    let (repo_entry, prepared) =
+        session::prepare_child_session(&ctx.repo_entry.id, &selected.id, name, false, env)?;
+    let job = jobs::Job::new(
+        &repo_entry.id,
+        &prepared,
+        jobs::JobKind::Create {
+            session: Box::new(prepared.clone()),
+            on_create: None,
+        },
+    );
+    jobs::spawn(&job)?;
+    Ok(Some(vec![
+        Effect::Notify(
+            format!(
+                "{} {} → {}",
+                "Creating in background:".green(),
+                name.bold(),
+                selected.name.dimmed()
+            ),
+            Level::Info,
+        ),
+        Effect::Refresh(RefreshScope::Sessions),
+    ]))
 }
 
 fn new_bare(ctx: &ActionCtx<'_>, selected: &Session) -> Result<Vec<Effect>> {
@@ -296,8 +340,40 @@ fn delete(ctx: &ActionCtx<'_>, selected: &Session) -> Result<Vec<Effect>> {
     if !ctx.selector.confirm(&msg, false)? {
         return Ok(Vec::new());
     }
-    // Plugin delete hooks append their post-exit commands to the post-cmd file directly.
-    session::delete_session_by_id(repo_id, &selected.id, true, ctx.post_cmd_file)?;
+    if ctx.background_jobs {
+        let (repo_entry, removed) = session::remove_session_records(repo_id, &selected.id, true)?;
+        if removed.iter().any(|s| !s.bare) {
+            let job = jobs::Job::new(
+                repo_id,
+                selected,
+                jobs::JobKind::Delete {
+                    sessions: removed.clone(),
+                },
+            );
+            if let Err(e) = jobs::spawn(&job) {
+                // The records are gone already: finish the teardown inline.
+                log::debug!("delete: could not start a background job ({e}); running hooks inline");
+                jobs::remove(&job.id);
+                let (post_cmds, _) = session::run_delete_hooks(&repo_entry, &removed)?;
+                crate::plugin::runner::run_shell_commands(&post_cmds)?;
+            } else {
+                return Ok(vec![
+                    Effect::Notify(
+                        format!(
+                            "{} {}",
+                            "Deleting in background:".green(),
+                            selected.name.bold()
+                        ),
+                        Level::Info,
+                    ),
+                    Effect::Refresh(RefreshScope::Sessions),
+                ]);
+            }
+        }
+    } else {
+        // Plugin delete hooks append their post-exit commands to the post-cmd file directly.
+        session::delete_session_by_id(repo_id, &selected.id, true, ctx.post_cmd_file)?;
+    }
     Ok(vec![
         Effect::Notify(
             format!("{} {}", "Deleted:".green(), selected.name.bold()),

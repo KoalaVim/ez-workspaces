@@ -121,6 +121,7 @@ fn tag(kind: &RowKind) -> String {
         RowKind::Owner { .. } => "owner",
         RowKind::Label { .. } => "label",
         RowKind::PluginItem => "plugin",
+        RowKind::Job(_) => "job",
         RowKind::Cached(tag) => tag,
     }
     .to_string()
@@ -128,6 +129,8 @@ fn tag(kind: &RowKind) -> String {
 
 fn snap_rows(rows: &[Row]) -> Vec<SnapRow> {
     rows.iter()
+        // Job rows come from live job records, never from the snapshot.
+        .filter(|r| !matches!(r.kind, RowKind::Job(_)))
         .take(MAX_ROWS)
         .map(|r| SnapRow {
             display: r.display.clone(),

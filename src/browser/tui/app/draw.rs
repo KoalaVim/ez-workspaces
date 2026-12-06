@@ -48,7 +48,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame) {
 /// Whether something is loading (keeps the spinner animating).
 pub(super) fn animating(app: &App) -> bool {
     let level = app.nav.top();
-    level.loading || level.stale || app.branch_inflight > 0
+    level.loading || level.stale || app.branch_inflight > 0 || app.jobs_running()
 }
 
 fn draw_search(app: &App, frame: &mut Frame, area: Rect) {

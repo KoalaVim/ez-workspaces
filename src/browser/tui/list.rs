@@ -11,8 +11,10 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{HighlightSpacing, List, ListItem, ListState};
 use ratatui::Frame;
 
-use crate::browser::domain::Row;
+use crate::browser::domain::session_rows::JOB_SPIN;
+use crate::browser::domain::{Row, RowKind};
 use crate::browser::tui::theme;
+use crate::jobs::JobStatus;
 
 /// One row that passed the filter.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,11 +200,14 @@ impl FilteredList {
                 } else {
                     theme::matched()
                 };
-                ListItem::new(display_line_with(
-                    &self.rows[h.index].display,
-                    &h.indices,
-                    hl,
-                ))
+                let row = &self.rows[h.index];
+                let display = match &row.kind {
+                    RowKind::Job(job) if job.effective_status() == JobStatus::Running => {
+                        std::borrow::Cow::Owned(row.display.replacen(JOB_SPIN, theme::spinner(), 1))
+                    }
+                    _ => std::borrow::Cow::Borrowed(row.display.as_str()),
+                };
+                ListItem::new(display_line_with(&display, &h.indices, hl))
             })
             .collect();
         let list = List::new(items)
