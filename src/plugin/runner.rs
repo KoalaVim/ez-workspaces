@@ -131,6 +131,7 @@ pub fn execute(
         cmd.env("EZ_PLUGIN_DEBUG_LOG", &log_path);
     }
 
+    super::progress::report(&manifest.name);
     let mut child = cmd
         .spawn()
         .map_err(|e| EzError::PluginFailed(manifest.name.clone(), e.to_string()))?;
@@ -152,6 +153,7 @@ pub fn execute(
             let reader = std::io::BufReader::new(stderr);
             for line in reader.lines().map_while(|l| l.ok()) {
                 if !line.is_empty() {
+                    super::progress::report(&format!("{plugin_name_for_stderr}: {line}"));
                     eprintln!("[plugin:{}] {}", plugin_name_for_stderr, line);
                     collected.push_str(&line);
                     collected.push('\n');

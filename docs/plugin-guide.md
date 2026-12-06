@@ -97,7 +97,7 @@ description = "Run automatically on session enter"
 - `config.plugin_state` carries this plugin's per-repo state from previous invocations
 - `config.user_config` carries user-facing settings from `[plugin_settings.<name>]` in config.toml
 - `view_context` is present for `on_view` and `on_view_select` hooks (contains `view_name`, `selected_value`, `selected_display`)
-- `bind_context` is present for `on_bind` hooks (contains `name`, `key`, `view`, `selected_value`, `selected_display`)
+- `bind_context` is present for `on_bind` hooks (contains `name`, `key`, `view`, `selected_value`, `selected_display`, and `background: true` when a background job rather than a key press runs the bind — e.g. the `on_create` navigation after a background session create; use it to open the session without stealing focus)
 - `name_resolve_context` is present for `on_name_resolve` hooks (contains `raw_url`, `candidate_name`)
 
 ### Response (stdout)

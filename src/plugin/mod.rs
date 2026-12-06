@@ -1,5 +1,6 @@
 pub mod bundled;
 pub mod model;
+pub mod progress;
 pub mod protocol;
 pub mod runner;
 
@@ -875,6 +876,45 @@ pub fn run_bind_hook(
     session: Option<&Session>,
     config: &EzConfig,
 ) -> Result<HookResponse> {
+    let target = BindTarget {
+        plugin_name,
+        bind_name,
+        key,
+        view,
+        selected_value,
+        selected_display,
+    };
+    run_bind_hook_as(&target, repo_entry, session, config, false)
+}
+
+/// Which bind to run and on what (see [`run_bind_hook`]).
+#[derive(Clone, Copy)]
+pub struct BindTarget<'a> {
+    pub plugin_name: &'a str,
+    pub bind_name: &'a str,
+    pub key: &'a str,
+    pub view: &'a str,
+    pub selected_value: &'a str,
+    pub selected_display: &'a str,
+}
+
+/// [`run_bind_hook`], marking the request as background-triggered when
+/// `background` is set (see [`protocol::BindContext::background`]).
+pub fn run_bind_hook_as(
+    target: &BindTarget<'_>,
+    repo_entry: &RepoEntry,
+    session: Option<&Session>,
+    config: &EzConfig,
+    background: bool,
+) -> Result<HookResponse> {
+    let BindTarget {
+        plugin_name,
+        bind_name,
+        key,
+        view,
+        selected_value,
+        selected_display,
+    } = *target;
     let plugins_dir = resolve_plugins_dir(config)?;
     let plugin_dir = plugins_dir.join(plugin_name);
     let manifest_path = plugin_dir.join("manifest.toml");
@@ -898,6 +938,7 @@ pub fn run_bind_hook(
         view: view.to_string(),
         selected_value: selected_value.to_string(),
         selected_display: selected_display.to_string(),
+        background,
     });
 
     runner::execute(&manifest, &plugin_dir, &request, config.plugin_timeout)

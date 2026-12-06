@@ -23,8 +23,17 @@ pub(crate) fn session_env_exports(env: &HashMap<String, String>) -> Vec<String> 
     exports
 }
 
-fn shell_escape(s: &str) -> String {
+pub(crate) fn shell_escape(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
+}
+
+/// The session-context plugin bind an `on_enter`/`on_create` value names
+/// (matched by label, bind name or plugin name).
+pub(crate) fn find_enter_bind(on_enter: &str, config: &EzConfig) -> Option<plugin::PluginBindInfo> {
+    plugin::collect_plugin_binds("session", config)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|b| b.label == on_enter || b.bind_name == on_enter || b.plugin_name == on_enter)
 }
 
 /// Returns true if the `on_create` value means "do nothing" (skip navigation after create).
@@ -124,13 +133,7 @@ pub(crate) fn accept_session(
         return cd_effects(target_dir, env_exports);
     }
 
-    // Look for a matching session-context plugin bind by label, bind_name, or plugin_name.
-    let binds = plugin::collect_plugin_binds("session", config).unwrap_or_default();
-    let matching = binds
-        .iter()
-        .find(|b| b.label == on_enter || b.bind_name == on_enter || b.plugin_name == on_enter);
-
-    if let Some(bind) = matching {
+    if let Some(bind) = find_enter_bind(on_enter, config) {
         match plugin::run_bind_hook(
             &bind.plugin_name,
             &bind.bind_name,

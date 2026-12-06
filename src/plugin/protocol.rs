@@ -43,6 +43,11 @@ pub struct BindContext {
     pub selected_value: String,
     /// The display field of the selected item
     pub selected_display: String,
+    /// Set when a background job (not a key press) triggers the bind, e.g. the
+    /// `on_create` navigation after a background session create. Plugins can
+    /// use it to open the session without stealing focus.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub background: bool,
 }
 
 /// Context passed to a plugin for view-related hooks.
