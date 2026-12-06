@@ -144,6 +144,22 @@ pub enum Command {
         #[command(subcommand)]
         command: DaemonCommand,
     },
+
+    /// Background jobs started by the browser (internal)
+    #[command(hide = true)]
+    Job {
+        #[command(subcommand)]
+        command: JobCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum JobCommand {
+    /// Run a queued job to completion (spawned detached by the browser)
+    Run {
+        /// Job id
+        id: String,
+    },
 }
 
 #[derive(Subcommand)]

@@ -3,6 +3,7 @@ pub mod cli;
 pub mod config;
 pub mod daemon;
 pub mod error;
+pub mod jobs;
 pub mod paths;
 pub mod plugin;
 pub mod repo;

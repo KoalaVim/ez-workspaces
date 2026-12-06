@@ -21,6 +21,7 @@ use crate::cli::{SessionCommand, SessionLabelCommand, SessionNoteCommand};
 use crate::error::{EzError, Result};
 use crate::plugin;
 use crate::repo;
+use crate::repo::model::RepoEntry;
 use model::{Session, SessionTree};
 
 /// Dispatch session subcommands.
@@ -1447,6 +1448,20 @@ pub fn create_child_session(
     bare: bool,
     env: HashMap<String, String>,
 ) -> Result<Session> {
+    let (repo_entry, session) = prepare_child_session(repo_id, parent_id, name, bare, env)?;
+    finish_child_session(&repo_entry, session)
+}
+
+/// The interactive half of creating a session: validate the name, resolve a
+/// branch conflict and the base branch (both may prompt). Nothing is saved;
+/// hand the result to [`finish_child_session`] (here or in a background job).
+pub fn prepare_child_session(
+    repo_id: &str,
+    parent_id: &str,
+    name: &str,
+    bare: bool,
+    env: HashMap<String, String>,
+) -> Result<(RepoEntry, Session)> {
     let repo_entry = repo::store::load_index()?
         .repos
         .iter()
@@ -1454,15 +1469,18 @@ pub fn create_child_session(
         .cloned()
         .ok_or_else(|| EzError::RepoNotFound(repo_id.into()))?;
 
-    let mut tree = store::load_sessions(repo_id)?;
+    let tree = store::load_sessions(repo_id)?;
 
-    if tree.find_by_name(name).is_some() {
+    if tree.find_by_name(name).is_some()
+        || crate::jobs::pending_names(repo_id)
+            .iter()
+            .any(|n| n == name)
+    {
         return Err(EzError::SessionAlreadyExists(name.into()));
     }
 
-    let session_id = Uuid::new_v4().to_string();
     let mut session = Session {
-        id: session_id.clone(),
+        id: Uuid::new_v4().to_string(),
         name: name.to_string(),
         parent_id: Some(parent_id.to_string()),
         path: None,
@@ -1486,16 +1504,27 @@ pub fn create_child_session(
             &mut session.env,
         )?;
     }
+    Ok((repo_entry, session))
+}
+
+/// The slow half of creating a session: run `OnSessionCreate` and save the
+/// session. The record is merged into a freshly loaded tree, so changes other
+/// processes saved while the hooks ran are kept.
+pub fn finish_child_session(repo_entry: &RepoEntry, session: Session) -> Result<Session> {
+    let repo_id = &repo_entry.id;
+    let session_id = session.id.clone();
+    let name = session.name.clone();
+    let mut tree = store::load_sessions(repo_id)?;
     tree.add(session.clone())?;
 
-    if bare {
+    if session.bare {
         log::debug!("bare session '{}': skipping OnSessionCreate hooks", name);
     } else if repo_entry.is_git {
         let config = crate::config::load()?;
         let repo_meta = repo::store::load_repo_meta(&repo_entry.id)?;
         plugin::run_hooks(
             plugin::model::HookType::OnSessionCreate,
-            &repo_entry,
+            repo_entry,
             &repo_meta,
             Some(&session),
             &config,
@@ -1510,9 +1539,13 @@ pub fn create_child_session(
         }
     }
 
-    store::save_sessions(repo_id, &tree)?;
-
     let created = tree.find_by_id(&session_id).cloned().unwrap_or(session);
+    let mut fresh = store::load_sessions(repo_id)?;
+    if fresh.find_by_name(&name).is_some() {
+        return Err(EzError::SessionAlreadyExists(name));
+    }
+    fresh.add(created.clone())?;
+    store::save_sessions(repo_id, &fresh)?;
     Ok(created)
 }
 
@@ -1551,6 +1584,22 @@ pub fn delete_session_by_id(
     force: bool,
     post_cmd_file: Option<&Path>,
 ) -> Result<()> {
+    let (repo_entry, to_reap) = remove_session_records(repo_id, session_id, force)?;
+    let (all_post_commands, _errors) = run_delete_hooks(&repo_entry, &to_reap)?;
+    if !all_post_commands.is_empty() {
+        crate::browser::write_post_commands(post_cmd_file, &all_post_commands)?;
+    }
+    Ok(())
+}
+
+/// The quick half of deleting a session: checks, then remove the records
+/// (and notes) of the session and its descendants. Returns the removed
+/// sessions deepest-first, ready for [`run_delete_hooks`].
+pub fn remove_session_records(
+    repo_id: &str,
+    session_id: &str,
+    force: bool,
+) -> Result<(RepoEntry, Vec<Session>)> {
     // Verify the repo exists before doing anything.
     let repo_entry = repo::store::load_index()?
         .repos
@@ -1624,15 +1673,25 @@ pub fn delete_session_by_id(
             );
         }
     }
+    Ok((repo_entry, to_reap))
+}
 
+/// The slow half of deleting sessions: run `OnSessionDelete` for each removed
+/// session. Hook errors do not stop the others; they are returned alongside
+/// the collected post-exit commands.
+pub fn run_delete_hooks(
+    repo_entry: &RepoEntry,
+    to_reap: &[Session],
+) -> Result<(Vec<String>, Vec<String>)> {
     let config = crate::config::load()?;
     let repo_meta = repo::store::load_repo_meta(&repo_entry.id)?;
     let mut hook_tree = SessionTree {
-        sessions: to_reap.clone(),
+        sessions: to_reap.to_vec(),
     };
     let mut all_post_commands: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
 
-    for s in &to_reap {
+    for s in to_reap {
         if s.bare {
             continue;
         }
@@ -1642,22 +1701,20 @@ pub fn delete_session_by_id(
         );
         match plugin::run_hooks(
             plugin::model::HookType::OnSessionDelete,
-            &repo_entry,
+            repo_entry,
             &repo_meta,
             Some(s),
             &config,
             &mut hook_tree,
         ) {
             Ok(post_cmds) => all_post_commands.extend(post_cmds),
-            Err(e) => log::debug!("delete_session_by_id: hook error for '{}': {}", s.name, e),
+            Err(e) => {
+                log::debug!("delete_session_by_id: hook error for '{}': {}", s.name, e);
+                errors.push(format!("{}: {e}", s.name));
+            }
         }
     }
-
-    if !all_post_commands.is_empty() {
-        crate::browser::write_post_commands(post_cmd_file, &all_post_commands)?;
-    }
-
-    Ok(())
+    Ok((all_post_commands, errors))
 }
 
 /// Rename a session by ID. Used by the browser action menu.

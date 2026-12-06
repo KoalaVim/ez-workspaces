@@ -6,6 +6,7 @@ mod cli;
 mod config;
 mod daemon;
 mod error;
+mod jobs;
 mod paths;
 mod plugin;
 mod repo;
@@ -102,6 +103,9 @@ fn main() {
                 .map(|out| print!("{out}"))
         }
         Some(Command::Daemon { command }) => daemon::dispatch(command),
+        Some(Command::Job {
+            command: cli::JobCommand::Run { id },
+        }) => jobs::run(&id),
     };
 
     if let Some(ref log_path) = debug_log_path {
