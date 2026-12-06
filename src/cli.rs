@@ -197,6 +197,10 @@ pub enum SessionCommand {
         /// Create a bare session (no worktree, skips git-worktree plugin)
         #[arg(long)]
         bare: bool,
+        /// Run the plugin hooks (worktree, env fork, ...) and the on_create
+        /// action in a detached background job, then return immediately
+        #[arg(long, short)]
+        background: bool,
     },
 
     /// List sessions for a repository
@@ -243,6 +247,10 @@ pub enum SessionCommand {
         /// Delete children and dirty worktrees without prompting
         #[arg(long)]
         force: bool,
+        /// Run the plugin teardown hooks in a detached background job and
+        /// return as soon as the session records are removed
+        #[arg(long, short)]
+        background: bool,
     },
 
     /// Enter a session

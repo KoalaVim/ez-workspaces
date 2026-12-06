@@ -426,6 +426,8 @@ In the native picker, creating and deleting a session run their plugin hooks as 
 - A failed job stays as a red row with the plugin's last error line. Press **Enter** on it to show the log or dismiss it (or the delete key to dismiss).
 - Job records and logs live in `<data_dir>/jobs/`; finished ones are removed once a picker has reported them.
 
+The same works from the command line with `--background` (`-b`): `ez session new <name> -b` does the prompts, starts the job and returns immediately (the global `--on-create` override is carried into the job); `ez session delete <name> -b` removes the session records and runs the teardown hooks in a job. Both print the job log path; the next picker you open reports the outcome.
+
 If the named bind is unavailable (plugin disabled, tmux not installed), ez silently falls back to `cd`.
 
 ### Zellij Plugin

@@ -39,16 +39,20 @@ pub fn dispatch(
             repo,
             interactive,
             bare,
+            background,
         } => new_session(
-            name.as_deref(),
-            parent.as_deref(),
-            repo.as_deref(),
+            NewOptions {
+                name: name.as_deref(),
+                parent: parent.as_deref(),
+                repo_arg: repo.as_deref(),
+                interactive,
+                bare,
+                background,
+            },
             cd_file,
             post_cmd_file,
             on_enter,
             on_create,
-            interactive,
-            bare,
         ),
         SessionCommand::List {
             repo,
@@ -67,9 +71,18 @@ pub fn dispatch(
             parent.as_deref(),
             repo.as_deref(),
         ),
-        SessionCommand::Delete { name, repo, force } => {
-            delete_session(name.as_deref(), repo.as_deref(), force, post_cmd_file)
-        }
+        SessionCommand::Delete {
+            name,
+            repo,
+            force,
+            background,
+        } => delete_session(
+            name.as_deref(),
+            repo.as_deref(),
+            force,
+            background,
+            post_cmd_file,
+        ),
         SessionCommand::Enter { name, repo } => {
             enter_session(&name, repo.as_deref(), cd_file, post_cmd_file, on_enter)
         }
@@ -255,17 +268,31 @@ fn format_label_change(labels: &[String]) -> String {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// What `ez session new` was asked for.
+struct NewOptions<'a> {
+    name: Option<&'a str>,
+    parent: Option<&'a str>,
+    repo_arg: Option<&'a str>,
+    interactive: bool,
+    bare: bool,
+    background: bool,
+}
+
 fn new_session(
-    name: Option<&str>,
-    parent: Option<&str>,
-    repo_arg: Option<&str>,
+    opts: NewOptions<'_>,
     cd_file: Option<&Path>,
     post_cmd_file: Option<&Path>,
     on_enter: Option<&str>,
     on_create: Option<&str>,
-    interactive: bool,
-    bare: bool,
 ) -> Result<()> {
+    let NewOptions {
+        name,
+        parent,
+        repo_arg,
+        interactive,
+        bare,
+        background,
+    } = opts;
     let repo_entry = repo::resolve_repo(repo_arg)?;
     let mut tree = store::load_sessions(&repo_entry.id)?;
 
@@ -321,7 +348,9 @@ fn new_session(
         last_accessed: None,
     };
 
-    if tree.find_by_name(&session_name).is_some() {
+    if tree.find_by_name(&session_name).is_some()
+        || crate::jobs::pending_names(&repo_entry.id).contains(&session_name)
+    {
         return Err(EzError::SessionAlreadyExists(session_name));
     }
 
@@ -335,6 +364,25 @@ fn new_session(
             &session_name,
             &mut session.env,
         )?;
+    }
+
+    if background && !skip_hooks {
+        let job = crate::jobs::Job::new(
+            &repo_entry.id,
+            &session,
+            crate::jobs::JobKind::Create {
+                session: Box::new(session.clone()),
+                on_create: Some(config.on_create.clone()),
+            },
+        );
+        crate::jobs::spawn(&job)?;
+        println!(
+            "{} {} {}",
+            "Creating session in background:".green(),
+            session_name.bold(),
+            format!("(log: {})", job.log_path()?.display()).dimmed()
+        );
+        return Ok(());
     }
     tree.add(session.clone())?;
 
@@ -801,6 +849,7 @@ fn delete_session(
     name: Option<&str>,
     repo_arg: Option<&str>,
     force: bool,
+    background: bool,
     post_cmd_file: Option<&Path>,
 ) -> Result<()> {
     let (repo_entry, session) = match name {
@@ -877,6 +926,24 @@ fn delete_session(
                 e
             );
         }
+    }
+
+    if background && to_reap.iter().any(|s| !s.bare) {
+        let job = crate::jobs::Job::new(
+            &repo_entry.id,
+            &session,
+            crate::jobs::JobKind::Delete {
+                sessions: to_reap.clone(),
+            },
+        );
+        crate::jobs::spawn(&job)?;
+        println!(
+            "{} {} {}",
+            "Deleted session (teardown in background):".green(),
+            session.name.bold(),
+            format!("(log: {})", job.log_path()?.display()).dimmed()
+        );
+        return Ok(());
     }
 
     println!("{} {}", "Deleted session:".green(), session.name.bold());
