@@ -142,13 +142,19 @@ impl RowKeys {
             &b.note_open,
             &b.note_cd,
             &b.copy_path,
+            &b.copy_path_alt,
         ];
         sessions.extend(binds.iter().map(|pb| pb.key.as_str()));
         let specs = [
             (RowCtx::Sessions, sessions),
             (
                 RowCtx::RepoView,
-                vec![&*b.edit_labels, &*b.remove_repo, &*b.copy_path],
+                vec![
+                    &*b.edit_labels,
+                    &*b.remove_repo,
+                    &*b.copy_path,
+                    &*b.copy_path_alt,
+                ],
             ),
             (RowCtx::Drill, vec![&*b.clone_repo]),
         ];
@@ -161,7 +167,8 @@ impl RowKeys {
                     Ok(k) if matches!(k.code, KeyCode::Char(_)) && k.mods.is_empty() => {
                         log::warn!("tui: ignoring action key '{spec}': it would shadow typing")
                     }
-                    Ok(k) => parsed.push((k, spec.to_string())),
+                    // Aliases dispatch as their primary binding.
+                    Ok(k) => parsed.push((k, b.canonical(spec).to_string())),
                     Err(e) => log::warn!("tui: skipping action key: {e}"),
                 }
             }
@@ -256,5 +263,15 @@ mod tests {
             keys.find(RowCtx::RepoView, &Key::parse("alt-t").unwrap()),
             None
         );
+    }
+
+    #[test]
+    fn copy_path_alias_dispatches_as_primary() {
+        let config = EzConfig::default();
+        let keys = RowKeys::new(&config, &[]);
+        let ctrl_y = Key::parse("ctrl-y").unwrap();
+        for ctx in [RowCtx::Sessions, RowCtx::RepoView] {
+            assert_eq!(keys.find(ctx, &ctrl_y), Some("alt-y"));
+        }
     }
 }

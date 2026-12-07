@@ -50,6 +50,7 @@ pub(super) fn run(
             k.push(config.keybinds.edit_labels.as_str());
             k.push(config.keybinds.remove_repo.as_str());
             k.push(config.keybinds.copy_path.as_str());
+            k.push(config.keybinds.copy_path_alt.as_str());
             k.push(config.keybinds.sort_toggle.as_str());
             k
         };
@@ -97,7 +98,7 @@ pub(super) fn run(
                     );
                     continue;
                 }
-                if key == config.keybinds.copy_path {
+                if config.keybinds.canonical(&key) == config.keybinds.copy_path {
                     let Some(entry) = row_entry(&rows[idx]) else {
                         continue;
                     };

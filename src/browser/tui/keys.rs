@@ -250,6 +250,7 @@ mod tests {
             (&b.note_open, "alt-i"),
             (&b.note_cd, "alt-I"),
             (&b.copy_path, "alt-y"),
+            (&b.copy_path_alt, "ctrl-y"),
             (&b.view_all, "ctrl-a"),
         ];
         for (value, expected) in all {

@@ -96,6 +96,7 @@ pub(crate) fn session_action_loop(
             keybinds.note_open.as_str(),
             keybinds.note_cd.as_str(),
             keybinds.copy_path.as_str(),
+            keybinds.copy_path_alt.as_str(),
             keybinds.view_all.as_str(),
         ];
         for pv in &plugin_views {
@@ -137,6 +138,7 @@ pub(crate) fn session_action_loop(
                 }
             }
             ActionResult::Action(key, idx) => {
+                let key = keybinds.canonical(&key).to_string();
                 if key == keybinds.view_all {
                     return Ok(SessionLoopResult::ViewAll);
                 }

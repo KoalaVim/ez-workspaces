@@ -288,6 +288,10 @@ pub struct KeybindsConfig {
     #[serde(default = "default_bind_copy_path")]
     pub copy_path: String,
 
+    /// Second key for `copy_path` (default: "ctrl-y")
+    #[serde(default = "default_bind_copy_path_alt")]
+    pub copy_path_alt: String,
+
     /// Switch to the global browser view from the session picker (default: "ctrl-a")
     #[serde(default = "default_bind_view_all")]
     pub view_all: String,
@@ -370,6 +374,7 @@ impl Default for KeybindsConfig {
             note_open: default_bind_note_open(),
             note_cd: default_bind_note_cd(),
             copy_path: default_bind_copy_path(),
+            copy_path_alt: default_bind_copy_path_alt(),
             view_all: default_bind_view_all(),
         }
     }
@@ -461,6 +466,22 @@ fn default_bind_note_cd() -> String {
 
 fn default_bind_copy_path() -> String {
     "alt-y".into()
+}
+
+fn default_bind_copy_path_alt() -> String {
+    "ctrl-y".into()
+}
+
+impl KeybindsConfig {
+    /// Map a secondary key to the primary key string of its action, so
+    /// handlers comparing against the primary binding also see the alias.
+    pub fn canonical<'a>(&'a self, key: &'a str) -> &'a str {
+        if key == self.copy_path_alt {
+            &self.copy_path
+        } else {
+            key
+        }
+    }
 }
 
 fn default_bind_view_all() -> String {

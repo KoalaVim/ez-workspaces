@@ -315,7 +315,7 @@ note_open = "alt-i"   # default
 note_cd = "alt-I"     # default
 ```
 
-Press **Alt-y** on a session, worktree or repo (repo view) to copy its path to the clipboard (uses `pbcopy`, `wl-copy`, `xclip` or `xsel`). Remap with `copy_path` in `[keybinds]`.
+Press **Alt-y** or **Ctrl-y** on a session, worktree or repo (repo view) to copy its path to the clipboard (uses `pbcopy`, `wl-copy`, `xclip` or `xsel`). Remap with `copy_path` / `copy_path_alt` in `[keybinds]`.
 
 Notes are stored in the OS data directory (`~/.local/share/ez/` on Linux, `~/Library/Application Support/ez/` on macOS) and are cleaned up when a session is deleted.
 

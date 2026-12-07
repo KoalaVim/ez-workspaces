@@ -141,7 +141,14 @@ pub(super) fn preview_keybind_help(out: &mut impl Write) {
             "Cd to notes".into(),
         ),
         (
-            fmt_key(&keybinds.copy_path).bold().yellow().to_string(),
+            format!(
+                "{}/{}",
+                fmt_key(&keybinds.copy_path),
+                fmt_key(&keybinds.copy_path_alt)
+            )
+            .bold()
+            .yellow()
+            .to_string(),
             "Copy path".into(),
         ),
     ];
@@ -189,7 +196,14 @@ pub(super) fn preview_main_keybind_help(out: &mut impl Write) {
             "Remove repo".into(),
         ),
         (
-            fmt_key(&keybinds.copy_path).bold().yellow().to_string(),
+            format!(
+                "{}/{}",
+                fmt_key(&keybinds.copy_path),
+                fmt_key(&keybinds.copy_path_alt)
+            )
+            .bold()
+            .yellow()
+            .to_string(),
             "Copy path".into(),
         ),
         (
