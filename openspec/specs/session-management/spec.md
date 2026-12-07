@@ -260,11 +260,22 @@ The system SHALL support a configurable `on_create` action that runs immediately
 - **THEN** system runs the tmux bind's hook after creation, attaching to the new tmux session
 
 ### Requirement: Non-interactive JSON create
-The system SHALL support a `--json` flag on `ez session new` for callers without a terminal. It SHALL require a name, conflict with `--interactive` and `--background`, answer every yes/no prompt with its default, skip the `on_create` action, and print the created session as a JSON object on stdout (the `session list --json` fields plus `repo: {id, name, path}`).
+The system SHALL support a `--json` flag on `ez session new` for callers without a terminal. It SHALL require a name, conflict with `--interactive`, answer every yes/no prompt with its default, skip the `on_create` action, and print the created session as a JSON object on stdout (the `session list --json` fields plus `repo: {id, name, path}`). With `--background` it SHALL print `{name, background: true, log, repo}` once the job is started, and the job SHALL run `on_create`.
+
+#### Scenario: Background create from another app
+- **WHEN** the herdr desktop app runs `ez --on-create herdr session new my-feat -r drift --json --background`
+- **THEN** ez returns at once with the job's log path and the job opens the herdr space when the worktree is ready
 
 #### Scenario: Create from another app
 - **WHEN** the herdr desktop app runs `ez session new my-feat -r drift --json` with no stdin
 - **THEN** the worktree is created without prompting and stdout is one JSON object whose `path` is the new worktree
+
+### Requirement: Job list
+The system SHALL provide `ez job list` (alias `ls`) listing background job records with their effective status (a running record whose process is gone is failed), and `ez job list --json` printing `{dir, jobs}` where `dir` is the records folder and each job has `id, repo_id, repo_path, path (the session's checkout once saved), session_name, kind (create|delete), status (running|done|failed), error (failed only: the one-line summary), log, started_at, finished_at`. Listing SHALL NOT remove or change records.
+
+#### Scenario: Another app reports a failed create
+- **WHEN** a background create fails and the herdr app runs `ez job list --json`
+- **THEN** the job is listed with `status: "failed"`, its last error line and its log path
 
 ### Requirement: Interactive builder flag
 The system SHALL support a `--interactive` / `-i` flag on `ez session new` that forces the multi-stage name builder (starting from mode selection) even when a name is provided on the CLI. This allows users to use the interactive builder while passing other flags like `--parent`.

@@ -93,7 +93,7 @@ On `on_session_exit`, the plugin SHALL return `{success: true}` without closing 
 - **THEN** the plugin returns `{success: true}` and takes no action on the herdr workspace
 
 ### Requirement: Herdr desktop app backend
-When ez runs outside the herdr TUI (no `HERDR_PANE_ID`) and the herdr desktop app answers `herdr-app status`, the plugin SHALL act on the app instead of the TUI if ez runs inside an app terminal (`HC_TERMINAL_ID` set) or no herdr TUI server is running. The app shows a checkout as a space, found by `herdr-app ls` where the space's `folder` equals the session path. Inside the TUI the plugin SHALL behave as before.
+When ez runs outside the herdr TUI (no `HERDR_PANE_ID`) and the herdr desktop app answers `herdr-app status`, the plugin SHALL act on the app instead of the TUI if ez runs inside an app terminal (`HC_TERMINAL_ID` set) or no herdr TUI server is running. The app shows a checkout as a space, found by `herdr-app ls` where the space's `folder` equals the session path. Inside the TUI the plugin SHALL behave as before. `EZ_HERDR_BACKEND=app` SHALL force the app (when it answers) and `EZ_HERDR_BACKEND=tui` the TUI, whatever the other variables say; the app's worktree dialog sets it for the background job it starts. A bind with `bind_context.background` (a background create's `on_create`) SHALL open the app space with `focus: false` and SHALL NOT select an existing one, so the person's current space stays shown.
 
 #### Scenario: Enter or bind selects an open space
 - **WHEN** `on_session_enter` or `on_bind` fires in the app and a space shows the session path

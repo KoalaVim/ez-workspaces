@@ -387,6 +387,19 @@ fn new_session(
             },
         );
         crate::jobs::spawn(&job)?;
+        if json {
+            let item = serde_json::json!({
+                "name": session_name,
+                "background": true,
+                "log": job.log_path()?.display().to_string(),
+                "repo": repo_json(&repo_entry),
+            });
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&item).unwrap_or_else(|_| "{}".into())
+            );
+            return Ok(());
+        }
         println!(
             "{} {} {}",
             "Creating session in background:".green(),
@@ -425,11 +438,7 @@ fn new_session(
 
     if json {
         let mut item = sessions_json(std::slice::from_ref(&created)).remove(0);
-        item["repo"] = serde_json::json!({
-            "id": repo_entry.id,
-            "name": repo_entry.name,
-            "path": repo_entry.path.display().to_string(),
-        });
+        item["repo"] = repo_json(&repo_entry);
         println!(
             "{}",
             serde_json::to_string_pretty(&item).unwrap_or_else(|_| "{}".into())
@@ -756,6 +765,15 @@ fn list_all_sessions(flat: bool, json: bool) -> Result<()> {
         println!();
     }
     Ok(())
+}
+
+/// The repo as `session new --json` reports it.
+fn repo_json(repo: &RepoEntry) -> serde_json::Value {
+    serde_json::json!({
+        "id": repo.id,
+        "name": repo.name,
+        "path": repo.path.display().to_string(),
+    })
 }
 
 /// JSON shape shared by `session list --json` and `session list --all --json`.

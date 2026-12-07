@@ -15,7 +15,9 @@
 # Two backends: the herdr TUI (`herdr`, the default) and the herdr desktop app
 # (`herdr-app`), which shows a checkout as a space. The app is used when ez runs
 # outside the TUI and either inside an app terminal (HC_TERMINAL_ID) or with the
-# app open and no TUI server running.
+# app open and no TUI server running. EZ_HERDR_BACKEND=app (or =tui) overrides that guess: the
+# app's own worktree dialog sets it, because a background ez job it starts has neither
+# HC_TERMINAL_ID nor HERDR_PANE_ID and would otherwise pick a running TUI server.
 #
 # Modelled on the bundled zellij plugin, minus its ~100 lines of socket-name
 # budgeting — herdr addresses workspaces by id, so there is no name length
@@ -28,6 +30,8 @@ HOOK=$(jq -r '.hook' <<<"$REQUEST")
 REPO_PATH=$(jq -r '.repo.path // empty' <<<"$REQUEST")
 SESSION_NAME=$(jq -r '.session.name // empty' <<<"$REQUEST")
 SESSION_PATH=$(jq -r '.session.path // .repo.path' <<<"$REQUEST")
+# A background job (ez session new --background) opens the session without stealing focus.
+BACKGROUND=$(jq -r '.bind_context.background // false' <<<"$REQUEST")
 CLOSE_ON_DELETE=$(jq -r '.config.user_config.close_workspace_on_delete // "true"' <<<"$REQUEST")
 INSIDE_HERDR=${HERDR_PANE_ID:+true}
 INSIDE_APP=${HC_TERMINAL_ID:+true}
@@ -162,6 +166,10 @@ app_running() {
 }
 
 use_app() {
+    case "${EZ_HERDR_BACKEND:-}" in
+    app) app_running; return ;;
+    tui) return 1 ;;
+    esac
     [ "$INSIDE_HERDR" = "true" ] && return 1
     app_running || return 1
     [ "$INSIDE_APP" = "true" ] && return 0
@@ -178,12 +186,16 @@ app_do() {
     printf 'herdr-app do %q %q >/dev/null' "$1" "$2"
 }
 
-# Select the session's space, or open one on its folder (shown at once).
+# Select the session's space, or open one on its folder (shown at once). From a background
+# job the space is opened behind the one in use (focus false) and an existing one is left alone.
 app_open_cmd() {
     local sp
     sp=$(space_for_path "$SESSION_PATH")
     if [ -n "$sp" ]; then
+        if [ "$BACKGROUND" = "true" ]; then echo true; return; fi
         app_do space.select "$(jq -cn --arg id "$sp" '{id: $id}')"
+    elif [ "$BACKGROUND" = "true" ]; then
+        app_do space.new "$(jq -cn --arg f "$SESSION_PATH" '{folder: $f, focus: false}')"
     else
         app_do space.new "$(jq -cn --arg f "$SESSION_PATH" '{folder: $f}')"
     fi

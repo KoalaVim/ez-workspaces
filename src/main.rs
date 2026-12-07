@@ -106,6 +106,9 @@ fn main() {
         Some(Command::Job {
             command: cli::JobCommand::Run { id },
         }) => jobs::run(&id),
+        Some(Command::Job {
+            command: cli::JobCommand::List { json },
+        }) => jobs::print_list(json),
     };
 
     if let Some(ref log_path) = debug_log_path {

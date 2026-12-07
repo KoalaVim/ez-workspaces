@@ -111,13 +111,14 @@ impl Job {
     }
 
     /// One line for a failed job: the last thing the failing plugin said
-    /// (its stderr ends the error text), else the error itself.
+    /// (its stderr ends the error text), else the error itself. git's
+    /// trailing `hint:` lines are advice, not the error, so they are skipped.
     pub fn failure_summary(&self) -> String {
         let full = self.failure();
         let last = full
             .lines()
             .map(str::trim)
-            .rfind(|l| !l.is_empty())
+            .rfind(|l| !l.is_empty() && !l.starts_with("hint:"))
             .unwrap_or_default();
         let last = last.strip_prefix("stderr:").map(str::trim).unwrap_or(last);
         if last.is_empty() {
@@ -130,6 +131,71 @@ impl Job {
     pub fn log_path(&self) -> Result<PathBuf> {
         log_path(&self.id)
     }
+}
+
+/// `ez job list`: every job record, oldest first. A failed job's `error` is its
+/// one-line summary; `status` is the effective one (a dead running job is failed).
+/// The JSON also names the folder the records live in, so a caller can watch it.
+pub fn print_list(json: bool) -> Result<()> {
+    use colored::Colorize;
+    let mut jobs = list(None);
+    jobs.sort_by_key(|j| j.started_at);
+    if json {
+        let repos = crate::repo::store::load_index().ok();
+        let items: Vec<serde_json::Value> = jobs
+            .iter()
+            .map(|j| {
+                let status = j.effective_status();
+                // The session's checkout once its create has saved it (null before, and for deletes).
+                let path = crate::session::store::load_sessions(&j.repo_id)
+                    .ok()
+                    .and_then(|t| t.find_by_id(&j.session_id).and_then(|s| s.path.clone()));
+                serde_json::json!({
+                    "id": j.id,
+                    "repo_id": j.repo_id,
+                    "repo_path": repos
+                        .as_ref()
+                        .and_then(|i| i.find_by_name_or_id(&j.repo_id))
+                        .map(|r| r.path.display().to_string()),
+                    "path": path.map(|p| p.display().to_string()),
+                    "session_name": j.session_name,
+                    "kind": if j.is_create() { "create" } else { "delete" },
+                    "status": status,
+                    "stage": j.stage,
+                    "error": (status == JobStatus::Failed).then(|| j.failure_summary()),
+                    "log": j.log_path().ok().map(|p| p.display().to_string()),
+                    "started_at": j.started_at,
+                    "finished_at": j.finished_at,
+                })
+            })
+            .collect();
+        let out = serde_json::json!({ "dir": jobs_dir()?.display().to_string(), "jobs": items });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&out).unwrap_or_else(|_| "{}".into())
+        );
+        return Ok(());
+    }
+    if jobs.is_empty() {
+        println!("{}", "No background jobs.".dimmed());
+    }
+    for j in &jobs {
+        let kind = if j.is_create() { "create" } else { "delete" };
+        let status = match j.effective_status() {
+            JobStatus::Running => "running".yellow(),
+            JobStatus::Done => "done".green(),
+            JobStatus::Failed => "failed".red(),
+        };
+        println!(
+            "{status} {kind} {} {}",
+            j.session_name.bold(),
+            j.repo_id.dimmed()
+        );
+        if j.effective_status() == JobStatus::Failed {
+            println!("  {}", j.failure_summary().red());
+        }
+    }
+    Ok(())
 }
 
 fn jobs_dir() -> Result<PathBuf> {
@@ -333,6 +399,14 @@ mod tests {
         assert_eq!(job.failure_summary(), "Plugin 'kv' timed out after 30s");
         job.error = None;
         assert_eq!(job.failure_summary(), "job process exited unexpectedly");
+        job.error = Some(
+            "Plugin 'git-worktree' failed: Preparing worktree\nfatal: 'a..b' is not a valid branch name\nhint: See 'git help check-ref-format'\nhint: Disable this message"
+                .into(),
+        );
+        assert_eq!(
+            job.failure_summary(),
+            "fatal: 'a..b' is not a valid branch name"
+        );
     }
 
     #[test]

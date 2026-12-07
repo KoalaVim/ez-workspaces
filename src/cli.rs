@@ -145,8 +145,7 @@ pub enum Command {
         command: DaemonCommand,
     },
 
-    /// Background jobs started by the browser (internal)
-    #[command(hide = true)]
+    /// Background session create/delete jobs (`session new -b`, the native picker)
     Job {
         #[command(subcommand)]
         command: JobCommand,
@@ -156,9 +155,17 @@ pub enum Command {
 #[derive(Subcommand)]
 pub enum JobCommand {
     /// Run a queued job to completion (spawned detached by the browser)
+    #[command(hide = true)]
     Run {
         /// Job id
         id: String,
+    },
+    /// List background jobs that are running or not yet reported
+    #[command(alias = "ls")]
+    List {
+        /// Output as JSON: {dir, jobs: [{id, repo_id, repo_path, path, session_name, kind, status, stage, error, log, started_at, finished_at}]}
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -202,9 +209,10 @@ pub enum SessionCommand {
         #[arg(long, short)]
         background: bool,
         /// Print the created session as JSON and never prompt: each yes/no
-        /// question takes its default and the on_create action is skipped.
-        /// For callers without a terminal, such as the herdr desktop app
-        #[arg(long, requires = "name", conflicts_with_all = ["interactive", "background"])]
+        /// question takes its default. In the foreground the on_create action
+        /// is skipped; with --background the job runs it and the JSON describes
+        /// the job. For callers without a terminal, such as the herdr desktop app
+        #[arg(long, requires = "name", conflicts_with = "interactive")]
         json: bool,
     },
 

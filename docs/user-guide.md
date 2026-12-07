@@ -425,12 +425,15 @@ In the native picker, creating and deleting a session run their plugin hooks as 
 - When a create finishes, ez reports "<name> is ready" and the row becomes a normal session. If `on_create` is a plugin bind (e.g. `herdr`, `tmux`), the job runs that bind itself with `bind_context.background = true` and runs its post-exit commands inline; with `cd` or `none` you press Enter on the new row when you want to go in.
 - A failed job stays as a red row with the plugin's last error line. Press **Enter** on it to show the log or dismiss it (or the delete key to dismiss).
 - Job records and logs live in `<data_dir>/jobs/`; finished ones are removed once a picker has reported them.
+- `ez job list` shows them (running, done, failed with its last error line); `ez job list --json` prints `{dir, jobs: [{id, repo_id, repo_path, path, session_name, kind, status, stage, error, log, started_at, finished_at}]}` for other tools (`path` is the new checkout once a create has saved the session). The herdr desktop app's sidebar watches `dir`: it shows a "creating" card while a create runs, marks the new space once it's done, and toasts a failure. With the herdr plugin, a background create opens its space without taking focus.
 
 The same works from the command line with `--background` (`-b`): `ez session new <name> -b` does the prompts, starts the job and returns immediately (the global `--on-create` override is carried into the job); `ez session delete <name> -b` removes the session records and runs the teardown hooks in a job. Both print the job log path; the next picker you open reports the outcome.
 
 #### Creating from a script (`--json`)
 
-`ez session new <name> -r <repo> --json` is for callers without a terminal, such as the herdr desktop app's worktree dialog. It never prompts: the branch-conflict and base-branch questions take their defaults (reuse an existing branch; start from the default checkout's branch). The `on_create` action is skipped, and the created session is printed as JSON on stdout: the `session list --json` fields plus `repo: {id, name, path}`. Plugin output stays on stderr. It needs a name and can't be combined with `--interactive` or `--background`.
+`ez session new <name> -r <repo> --json` is for callers without a terminal, such as the herdr desktop app's worktree dialog. It never prompts: the branch-conflict and base-branch questions take their defaults (reuse an existing branch; start from the default checkout's branch). The `on_create` action is skipped, and the created session is printed as JSON on stdout: the `session list --json` fields plus `repo: {id, name, path}`. Plugin output stays on stderr. It needs a name and can't be combined with `--interactive`.
+
+With `--background` too, it returns as soon as the job starts and prints `{name, background: true, log, repo}`; the job runs `on_create` (e.g. `ez --on-create herdr session new <name> --json -b` opens the herdr space once the worktree is ready).
 
 `-r`/`--repo` takes a repo's name, its id, or a path: the repo's folder, a folder inside it, or one of its worktrees (symlinks resolved).
 
