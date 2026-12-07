@@ -201,6 +201,11 @@ pub enum SessionCommand {
         /// action in a detached background job, then return immediately
         #[arg(long, short)]
         background: bool,
+        /// Print the created session as JSON and never prompt: each yes/no
+        /// question takes its default and the on_create action is skipped.
+        /// For callers without a terminal, such as the herdr desktop app
+        #[arg(long, requires = "name", conflicts_with_all = ["interactive", "background"])]
+        json: bool,
     },
 
     /// List sessions for a repository

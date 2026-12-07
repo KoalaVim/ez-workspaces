@@ -398,10 +398,14 @@ pub fn resolve_repo(repo_arg: Option<&str>) -> Result<RepoEntry> {
     let index = store::load_index()?;
 
     if let Some(query) = repo_arg {
-        return index
-            .find_by_name_or_id(query)
-            .cloned()
-            .ok_or_else(|| EzError::RepoNotFound(query.into()));
+        if let Some(repo) = index.find_by_name_or_id(query) {
+            return Ok(repo.clone());
+        }
+        // A path: the repo itself, a folder in it, or one of its worktrees.
+        if let Some(repo) = repo_at_path(&index.repos, Path::new(query)) {
+            return Ok(repo);
+        }
+        return Err(EzError::RepoNotFound(query.into()));
     }
 
     // Try to detect from current directory
@@ -425,6 +429,33 @@ pub fn resolve_repo(repo_arg: Option<&str>) -> Result<RepoEntry> {
     Err(EzError::RepoNotFound(
         "Could not detect repo from current directory. Use --repo to specify.".into(),
     ))
+}
+
+/// The registered repo an existing path belongs to: the path is inside it
+/// (symlinks resolved, so /tmp and /private/tmp agree), or it is one of its
+/// worktrees. `None` when the path doesn't exist or no repo matches.
+fn repo_at_path(repos: &[RepoEntry], path: &Path) -> Option<RepoEntry> {
+    let path = path.canonicalize().ok()?;
+    let inside = |repo: &&RepoEntry| {
+        let root = repo
+            .path
+            .canonicalize()
+            .unwrap_or_else(|_| repo.path.clone());
+        path.starts_with(root)
+    };
+    if let Some(repo) = repos
+        .iter()
+        .filter(inside)
+        .max_by_key(|r| r.path.as_os_str().len())
+    {
+        return Some(repo.clone());
+    }
+    let root = detect_repo_root_from(&path)?;
+    let root = root.canonicalize().unwrap_or(root);
+    repos
+        .iter()
+        .find(|r| r.path.canonicalize().unwrap_or_else(|_| r.path.clone()) == root)
+        .cloned()
 }
 
 /// Resolve the main repository root from `dir` using `git rev-parse

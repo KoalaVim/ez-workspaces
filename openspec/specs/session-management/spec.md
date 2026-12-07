@@ -259,6 +259,13 @@ The system SHALL support a configurable `on_create` action that runs immediately
 - **WHEN** `on_create = "tmux"` and user creates a session in the browser
 - **THEN** system runs the tmux bind's hook after creation, attaching to the new tmux session
 
+### Requirement: Non-interactive JSON create
+The system SHALL support a `--json` flag on `ez session new` for callers without a terminal. It SHALL require a name, conflict with `--interactive` and `--background`, answer every yes/no prompt with its default, skip the `on_create` action, and print the created session as a JSON object on stdout (the `session list --json` fields plus `repo: {id, name, path}`).
+
+#### Scenario: Create from another app
+- **WHEN** the herdr desktop app runs `ez session new my-feat -r drift --json` with no stdin
+- **THEN** the worktree is created without prompting and stdout is one JSON object whose `path` is the new worktree
+
 ### Requirement: Interactive builder flag
 The system SHALL support a `--interactive` / `-i` flag on `ez session new` that forces the multi-stage name builder (starting from mode selection) even when a name is provided on the CLI. This allows users to use the interactive builder while passing other flags like `--parent`.
 

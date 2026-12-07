@@ -40,6 +40,7 @@ pub fn dispatch(
             interactive,
             bare,
             background,
+            json,
         } => new_session(
             NewOptions {
                 name: name.as_deref(),
@@ -48,6 +49,7 @@ pub fn dispatch(
                 interactive,
                 bare,
                 background,
+                json,
             },
             cd_file,
             post_cmd_file,
@@ -276,6 +278,8 @@ struct NewOptions<'a> {
     interactive: bool,
     bare: bool,
     background: bool,
+    /// Print the created session as JSON; prompts take their defaults and on_create is skipped.
+    json: bool,
 }
 
 fn new_session(
@@ -292,7 +296,14 @@ fn new_session(
         interactive,
         bare,
         background,
+        json,
     } = opts;
+    if json {
+        // No terminal to ask on: every yes/no prompt (branch conflict, base branch) takes its default.
+        crate::browser::selector::set_confirm_override(Some(std::rc::Rc::new(|_, default| {
+            Ok(default)
+        })));
+    }
     let repo_entry = repo::resolve_repo(repo_arg)?;
     let mut tree = store::load_sessions(&repo_entry.id)?;
 
@@ -412,7 +423,18 @@ fn new_session(
 
     let created = tree.find_by_id(&session_id).cloned().unwrap_or(session);
 
-    if crate::browser::on_create_is_noop(&config.on_create) {
+    if json {
+        let mut item = sessions_json(std::slice::from_ref(&created)).remove(0);
+        item["repo"] = serde_json::json!({
+            "id": repo_entry.id,
+            "name": repo_entry.name,
+            "path": repo_entry.path.display().to_string(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&item).unwrap_or_else(|_| "{}".into())
+        );
+    } else if crate::browser::on_create_is_noop(&config.on_create) {
         let suffix = if bare { " (bare)" } else { "" };
         println!(
             "{} {}{}",

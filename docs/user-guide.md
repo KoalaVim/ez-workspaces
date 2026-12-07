@@ -428,6 +428,12 @@ In the native picker, creating and deleting a session run their plugin hooks as 
 
 The same works from the command line with `--background` (`-b`): `ez session new <name> -b` does the prompts, starts the job and returns immediately (the global `--on-create` override is carried into the job); `ez session delete <name> -b` removes the session records and runs the teardown hooks in a job. Both print the job log path; the next picker you open reports the outcome.
 
+#### Creating from a script (`--json`)
+
+`ez session new <name> -r <repo> --json` is for callers without a terminal, such as the herdr desktop app's worktree dialog. It never prompts: the branch-conflict and base-branch questions take their defaults (reuse an existing branch; start from the default checkout's branch). The `on_create` action is skipped, and the created session is printed as JSON on stdout: the `session list --json` fields plus `repo: {id, name, path}`. Plugin output stays on stderr. It needs a name and can't be combined with `--interactive` or `--background`.
+
+`-r`/`--repo` takes a repo's name, its id, or a path: the repo's folder, a folder inside it, or one of its worktrees (symlinks resolved).
+
 If the named bind is unavailable (plugin disabled, tmux not installed), ez silently falls back to `cd`.
 
 ### Zellij Plugin

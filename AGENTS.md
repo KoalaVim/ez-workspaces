@@ -51,6 +51,7 @@ docs/               Documentation
 - `mod.rs`: clone, add, remove, list, resolve operations
 
 ### session/ - Session Management
+- `ez session new --json` (`NewOptions.json`): installs a confirm override that answers every prompt with its default, skips `on_create`, and prints the created session (`sessions_json` shape plus `repo`) on stdout; for the herdr desktop app's worktree dialog
 - `model.rs`: `Session` (with `bare` and `last_accessed` fields), `SessionTree` structs
 - `tree.rs`: tree operations (roots, children, ancestors, descendants, render); `TreeNode` struct and `format_session_tree_line` for box-drawing glyph rendering
 - `name_builder.rs`: interactive name builder with mode selection (`FullName`, `BuildFromParts`, `GitHubPr`, `JiraUrl`)

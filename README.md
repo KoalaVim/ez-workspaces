@@ -46,6 +46,8 @@ ez                               # launch the interactive browser
 
 From the browser, select a repo to see its sessions. Press `Alt-n` to create a new session — ez creates a worktree and drops you in.
 
+Scripts and other apps (the herdr desktop app's worktree dialog) create sessions with `ez session new <name> -r <repo> --json`: it never prompts and prints the created session, path included, as JSON.
+
 ## How It Works
 
 Sessions are tree-structured metadata. Plugins give them physical meaning:
