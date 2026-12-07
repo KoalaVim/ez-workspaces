@@ -249,6 +249,7 @@ mod tests {
             (&b.remove_repo, "alt-d"),
             (&b.note_open, "alt-i"),
             (&b.note_cd, "alt-I"),
+            (&b.copy_path, "alt-y"),
             (&b.view_all, "ctrl-a"),
         ];
         for (value, expected) in all {

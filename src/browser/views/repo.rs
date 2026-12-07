@@ -8,7 +8,7 @@ use crate::plugin;
 use crate::repo;
 
 use super::super::domain::rows::repo_view_rows;
-use super::super::domain::{to_items, Row, RowKind};
+use super::super::domain::{clipboard, to_items, Effect, Row, RowKind};
 use super::super::selector::{ActionResult, InteractiveSelector};
 use super::super::{browse_repo, parse_label_input, BranchCache, SortMode};
 use super::{match_view_switch, view_header, view_switch_keys, Outcome, ViewMode};
@@ -49,6 +49,7 @@ pub(super) fn run(
             let mut k = view_switch_keys(&config.keybinds, &plugin_views);
             k.push(config.keybinds.edit_labels.as_str());
             k.push(config.keybinds.remove_repo.as_str());
+            k.push(config.keybinds.copy_path.as_str());
             k.push(config.keybinds.sort_toggle.as_str());
             k
         };
@@ -94,6 +95,17 @@ pub(super) fn run(
                             result.join(", ").magenta().to_string()
                         }
                     );
+                    continue;
+                }
+                if key == config.keybinds.copy_path {
+                    let Some(entry) = row_entry(&rows[idx]) else {
+                        continue;
+                    };
+                    for effect in clipboard::copy_path(&entry.path) {
+                        if let Effect::Notify(text, _) = effect {
+                            eprintln!("{text}");
+                        }
+                    }
                     continue;
                 }
                 if key == config.keybinds.remove_repo {

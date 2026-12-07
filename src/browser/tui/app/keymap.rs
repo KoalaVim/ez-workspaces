@@ -141,11 +141,15 @@ impl RowKeys {
             &b.cd_session,
             &b.note_open,
             &b.note_cd,
+            &b.copy_path,
         ];
         sessions.extend(binds.iter().map(|pb| pb.key.as_str()));
         let specs = [
             (RowCtx::Sessions, sessions),
-            (RowCtx::RepoView, vec![&*b.edit_labels, &*b.remove_repo]),
+            (
+                RowCtx::RepoView,
+                vec![&*b.edit_labels, &*b.remove_repo, &*b.copy_path],
+            ),
             (RowCtx::Drill, vec![&*b.clone_repo]),
         ];
         let mut by_ctx = HashMap::new();

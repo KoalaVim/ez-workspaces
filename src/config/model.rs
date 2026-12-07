@@ -284,6 +284,10 @@ pub struct KeybindsConfig {
     #[serde(default = "default_bind_note_cd")]
     pub note_cd: String,
 
+    /// Copy the selected session/worktree or repo path to the clipboard (default: "alt-y")
+    #[serde(default = "default_bind_copy_path")]
+    pub copy_path: String,
+
     /// Switch to the global browser view from the session picker (default: "ctrl-a")
     #[serde(default = "default_bind_view_all")]
     pub view_all: String,
@@ -365,6 +369,7 @@ impl Default for KeybindsConfig {
             remove_repo: default_bind_remove_repo(),
             note_open: default_bind_note_open(),
             note_cd: default_bind_note_cd(),
+            copy_path: default_bind_copy_path(),
             view_all: default_bind_view_all(),
         }
     }
@@ -452,6 +457,10 @@ fn default_bind_note_open() -> String {
 
 fn default_bind_note_cd() -> String {
     "alt-I".into()
+}
+
+fn default_bind_copy_path() -> String {
+    "alt-y".into()
 }
 
 fn default_bind_view_all() -> String {

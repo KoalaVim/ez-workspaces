@@ -190,6 +190,8 @@ pub(crate) fn handle_session_action(
         }]
     } else if key == keybinds.note_cd {
         note_cd(ctx, selected)
+    } else if key == keybinds.copy_path {
+        super::clipboard::copy_path(&ctx.target_dir_of(selected))
     } else if let Some(pb) = ctx.plugin_binds.iter().find(|pb| key == pb.key) {
         plugin_bind(ctx, pb, selected)?
     } else {

@@ -22,6 +22,7 @@ macro_rules! outln {
 
 pub(crate) mod accept;
 pub(crate) mod actions;
+pub(crate) mod clipboard;
 pub(crate) mod fresh;
 mod keybind_help;
 pub(crate) mod plugin_view;

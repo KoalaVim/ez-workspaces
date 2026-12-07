@@ -140,6 +140,10 @@ pub(super) fn preview_keybind_help(out: &mut impl Write) {
             fmt_key(&keybinds.note_cd).bold().yellow().to_string(),
             "Cd to notes".into(),
         ),
+        (
+            fmt_key(&keybinds.copy_path).bold().yellow().to_string(),
+            "Copy path".into(),
+        ),
     ];
     for pb in plugin::collect_plugin_binds("session", &config).unwrap_or_default() {
         let desc = pb.description.as_deref().unwrap_or(&pb.label);
@@ -183,6 +187,10 @@ pub(super) fn preview_main_keybind_help(out: &mut impl Write) {
         (
             fmt_key(&keybinds.remove_repo).bold().red().to_string(),
             "Remove repo".into(),
+        ),
+        (
+            fmt_key(&keybinds.copy_path).bold().yellow().to_string(),
+            "Copy path".into(),
         ),
         (
             fmt_key(&keybinds.sort_toggle).bold().yellow().to_string(),

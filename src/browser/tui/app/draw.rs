@@ -248,10 +248,12 @@ fn draw_footer(app: &App, frame: &mut Frame, area: Rect) {
             spans.extend(theme::chip(&kb.rename_session, "rename"));
             spans.extend(theme::chip(&kb.delete_session, "delete"));
             spans.extend(theme::chip(&kb.edit_labels, "labels"));
+            spans.extend(theme::chip(&kb.copy_path, "copy path"));
         }
         Some(RowCtx::RepoView) => {
             spans.extend(theme::chip(&kb.edit_labels, "labels"));
             spans.extend(theme::chip(&kb.remove_repo, "remove"));
+            spans.extend(theme::chip(&kb.copy_path, "copy path"));
         }
         Some(RowCtx::Drill) => spans.extend(theme::chip(&kb.clone_repo, "clone")),
         None => {}

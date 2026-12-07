@@ -14,7 +14,7 @@ use super::domain::actions::{
     delete_unmanaged, handle_session_action, select_session, select_unmanaged, ActionCtx,
 };
 use super::domain::session_rows::session_rows;
-use super::domain::{to_items, RowKind};
+use super::domain::{clipboard, to_items, RowKind};
 use super::effects::{apply_effects, EffectTarget};
 use super::git::BranchCache;
 use super::selector::{ActionResult, InteractiveSelector};
@@ -95,6 +95,7 @@ pub(crate) fn session_action_loop(
             keybinds.sort_toggle.as_str(),
             keybinds.note_open.as_str(),
             keybinds.note_cd.as_str(),
+            keybinds.copy_path.as_str(),
             keybinds.view_all.as_str(),
         ];
         for pv in &plugin_views {
@@ -168,6 +169,9 @@ pub(crate) fn session_action_loop(
                                 continue;
                             }
                         }
+                    }
+                    RowKind::UnmanagedWorktree { path, .. } if key == keybinds.copy_path => {
+                        clipboard::copy_path(path)
                     }
                     RowKind::UnmanagedWorktree { path, branch }
                         if key == keybinds.delete_session =>

@@ -16,7 +16,9 @@ use crate::browser::domain::actions::{
     delete_unmanaged, handle_session_action, select_session, select_unmanaged, ActionCtx,
 };
 use crate::browser::domain::plugin_view::view_select_effects;
-use crate::browser::domain::{fresh, repo_actions, Effect, Level as Severity, Row, RowKind};
+use crate::browser::domain::{
+    clipboard, fresh, repo_actions, Effect, Level as Severity, Row, RowKind,
+};
 use crate::browser::selector::InteractiveSelector;
 use crate::browser::tui::effects::{self, Release, Target};
 use crate::browser::tui::event::{Flow, Handler};
@@ -120,6 +122,9 @@ impl App {
                 self.dismiss_job(&job);
                 Ok(Flow::Continue)
             }
+            RowKind::UnmanagedWorktree { path, .. } if spec == self.config.keybinds.copy_path => {
+                self.apply(&clipboard::copy_path(&path))
+            }
             RowKind::UnmanagedWorktree { path, branch }
                 if spec == self.config.keybinds.delete_session =>
             {
@@ -154,6 +159,8 @@ impl App {
         let kb = &self.config.keybinds;
         if spec == kb.edit_labels {
             self.run_handler(|env| repo_actions::edit_labels(env.selector, &current))
+        } else if spec == kb.copy_path {
+            self.apply(&clipboard::copy_path(&current.path))
         } else if spec == kb.remove_repo {
             self.run_handler(|env| repo_actions::remove(env.selector, &current))
         } else {
