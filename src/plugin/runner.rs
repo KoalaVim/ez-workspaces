@@ -53,6 +53,24 @@ fn find_bash() -> crate::error::Result<std::path::PathBuf> {
     Ok(std::path::PathBuf::from("sh"))
 }
 
+/// A `Command` for the bash plugins run under. A bash found by absolute path (Git for Windows'
+/// `usrinash.exe`, when no bash is on PATH) gets its own folder first on PATH: started
+/// directly, outside a Git Bash session, it would find none of its tools (`cat`, `sed`, ...).
+fn bash_command() -> Result<Command> {
+    let bash = find_bash()?;
+    let mut cmd = Command::new(&bash);
+    if let Some(dir) = bash.parent().filter(|d| !d.as_os_str().is_empty()) {
+        let mut paths = vec![dir.to_path_buf()];
+        if let Some(path) = std::env::var_os("PATH") {
+            paths.extend(std::env::split_paths(&path));
+        }
+        if let Ok(joined) = std::env::join_paths(paths) {
+            cmd.env("PATH", joined);
+        }
+    }
+    Ok(cmd)
+}
+
 /// Execute a plugin with the given request and return its response.
 pub fn execute(
     manifest: &PluginManifest,
@@ -83,8 +101,7 @@ pub fn execute(
     let mut cmd = Command::new(&executable);
     #[cfg(windows)]
     let mut cmd = {
-        let bash = find_bash()?;
-        let mut c = Command::new(&bash);
+        let mut c = bash_command()?;
         c.arg(&executable);
         c
     };
@@ -288,14 +305,41 @@ fn wait_with_timeout(
     }
 }
 
+/// Run one command in bash, with the terminal's stdin (`tmux attach` needs it).
+#[cfg(unix)]
+fn run_in_bash(cmd: &str) -> Result<std::process::ExitStatus> {
+    bash_command()?
+        .args(["-c", cmd])
+        .status()
+        .map_err(|e| EzError::PluginFailed("shell".into(), e.to_string()))
+}
+
+/// On Windows the command goes in a script file, not `bash -c <cmd>`: MSYS bash re-parses its
+/// Windows command line, collapsing the backslashes and quotes of a command quoted for bash
+/// (`printf %q` JSON with Windows paths reached `herdr-app` as invalid JSON).
+#[cfg(windows)]
+fn run_in_bash(cmd: &str) -> Result<std::process::ExitStatus> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    let script = std::env::temp_dir().join(format!(
+        "ez-shell-{}-{}.sh",
+        std::process::id(),
+        SEQ.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&script, format!("{cmd}
+"))?;
+    let status = bash_command()?
+        .arg(&script)
+        .status()
+        .map_err(|e| EzError::PluginFailed("shell".into(), e.to_string()));
+    let _ = std::fs::remove_file(&script);
+    status
+}
+
 /// Execute shell commands returned by a plugin.
 pub fn run_shell_commands(commands: &[String]) -> Result<()> {
-    let shell = find_bash()?;
     for cmd in commands {
-        let status = Command::new(&shell)
-            .args(["-c", cmd])
-            .status()
-            .map_err(|e| EzError::PluginFailed("shell".into(), e.to_string()))?;
+        let status = run_in_bash(cmd)?;
 
         if !status.success() {
             eprintln!("Warning: shell command failed: {cmd}");
