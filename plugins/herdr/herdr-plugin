@@ -221,8 +221,11 @@ app_hook() {
     case "$HOOK" in
     on_session_enter | on_bind)
         # keep_cwd: the space opens in the app, so the shell that ran ez stays put.
+        # shell_commands, not post_shell_commands: ez runs these itself in bash before it exits.
+        # The app needs no terminal, and the caller's shell may not be bash (pwsh on Windows,
+        # where a bash-quoted command fails).
         jq -n --arg cmd "$(app_open_cmd)" --arg p "$SESSION_PATH" \
-            '{success: true, post_shell_commands: [$cmd], accept: true, keep_cwd: true, session_mutations: {plugin_state: {herdr_path: $p}}}'
+            '{success: true, shell_commands: [$cmd], accept: true, keep_cwd: true, session_mutations: {plugin_state: {herdr_path: $p}}}'
         ;;
     on_session_delete)
         if [ "$CLOSE_ON_DELETE" = "true" ]; then
