@@ -12,17 +12,19 @@ use crate::error::{EzError, Result};
 use crate::plugin;
 use crate::repo;
 
-/// CLI entry point for `ez session from-dirty`.
+/// CLI entry point for `ez session from-dirty`: one argument per CLI flag.
+#[allow(clippy::too_many_arguments)]
 pub fn session_from_dirty(
     name: &str,
     repo_arg: Option<&str>,
     parent_arg: Option<&str>,
+    start_point_arg: Option<&str>,
     cd_file: Option<&Path>,
     post_cmd_file: Option<&Path>,
     on_enter: Option<&str>,
     on_create: Option<&str>,
 ) -> Result<()> {
-    let created = session_from_dirty_inner(name, repo_arg, parent_arg)?;
+    let created = session_from_dirty_inner(name, repo_arg, parent_arg, start_point_arg)?;
 
     let mut config = crate::config::load()?;
     if let Some(v) = on_enter {
@@ -63,6 +65,7 @@ pub fn session_from_dirty_inner(
     name: &str,
     repo_arg: Option<&str>,
     parent_arg: Option<&str>,
+    start_point_arg: Option<&str>,
 ) -> Result<Session> {
     let target = current::resolve_current_session(repo_arg)?;
     let repo_entry = target.repo_entry;
@@ -101,6 +104,39 @@ pub fn session_from_dirty_inner(
         return Err(EzError::Config("No uncommitted changes to move".into()));
     }
 
+    // An existing branch wins over the start point in the git-worktree plugin
+    // (local: checked out as is; origin/<name>: tracked), and the recreate prompt
+    // would delete it before the start point is verified. Refuse before stashing.
+    if let Some(start_point) = start_point_arg {
+        let remote_ref = format!("origin/{name}");
+        let remote_exists = crate::browser::git_run(
+            &repo_entry.path,
+            &["rev-parse", "--verify", "--quiet", &remote_ref],
+        );
+        if crate::browser::branch_exists(&repo_entry.path, name) || remote_exists {
+            return Err(EzError::Config(format!(
+                "Branch '{name}' already exists, so --start-point {start_point} would be ignored. Pick another session name."
+            )));
+        }
+    }
+
+    // The plugin resolves refs in the main checkout, so `HEAD~1` would mean its HEAD,
+    // not this session's. Resolve local refs here; leave `origin/...` to the plugin,
+    // which fetches it first.
+    let start_point_arg = match start_point_arg {
+        Some(sp) if !sp.starts_with("origin/") => {
+            let commit = format!("{sp}^{{commit}}");
+            let sha = git_output(
+                worktree_path,
+                &["rev-parse", "--verify", "--quiet", &commit],
+            )
+            .map_err(|_| EzError::Config(format!("Start point '{sp}' not found")))?;
+            log::debug!("session_from_dirty: start point '{sp}' resolved to {sha}");
+            Some(sha)
+        }
+        other => other.map(str::to_string),
+    };
+
     let head_commit = git_output(worktree_path, &["rev-parse", "HEAD"])?;
     log::debug!("session_from_dirty: HEAD={}", head_commit);
 
@@ -128,8 +164,9 @@ pub fn session_from_dirty_inner(
         current_session.id.clone()
     };
 
+    let start_point = start_point_arg.as_deref().unwrap_or(&head_commit);
     let create_result =
-        create_child_session_with_start_point(&repo_entry.id, &parent_id, name, &head_commit);
+        create_child_session_with_start_point(&repo_entry.id, &parent_id, name, start_point);
 
     let created = match create_result {
         Ok(session) => session,

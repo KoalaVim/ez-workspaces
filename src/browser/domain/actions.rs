@@ -299,7 +299,7 @@ fn from_dirty(ctx: &ActionCtx<'_>, selected: &Session) -> Result<Vec<Effect>> {
         Some(&ctx.repo_entry.path),
     )? {
         session::name_builder::NamePromptResult::Done { name, .. } => {
-            match session::from_dirty::session_from_dirty_inner(&name, None, None) {
+            match session::from_dirty::session_from_dirty_inner(&name, None, None, None) {
                 Ok(created) => {
                     let message = format!(
                         "{} {} → {}",

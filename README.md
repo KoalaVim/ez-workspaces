@@ -48,6 +48,8 @@ From the browser, select a repo to see its sessions. Press `Alt-n` to create a n
 
 Scripts and other apps (the herdr desktop app's worktree dialog) create sessions with `ez session new <name> -r <repo> --json`: it never prompts and prints the created session, path included, as JSON.
 
+Started work on the wrong branch? `ez session from-dirty <name>` moves your uncommitted changes into a new session; add `--start-point origin/main` to start it from fresh main instead of the current commit.
+
 ## How It Works
 
 Sessions are tree-structured metadata. Plugins give them physical meaning:

@@ -299,6 +299,10 @@ pub enum SessionCommand {
         /// Parent session name (default: current session)
         #[arg(long, short)]
         parent: Option<String>,
+        /// Commit or ref the new branch starts from, such as `origin/main`
+        /// (default: the current session's commit)
+        #[arg(long)]
+        start_point: Option<String>,
     },
 
     /// Manage labels on a session

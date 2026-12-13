@@ -284,6 +284,14 @@ ez session from-dirty new-feature
 
 Or press **Alt-s** in the browser. This stashes your uncommitted changes, creates a new session on the same commit, and applies the stash in the new session's worktree.
 
+To start the new session somewhere else, such as fresh `origin/main` after the current branch was merged, pass `--start-point`:
+
+```bash
+ez session from-dirty follow-up -p main --start-point origin/main
+```
+
+An `origin/<ref>` start point is fetched first. Any other ref (`HEAD~1`, a tag, a SHA) is resolved in the session you run it from. If a branch with the session's name already exists, locally or on origin, ez refuses and leaves your changes in place. If the changes don't apply cleanly on the start point, they stay in `git stash list`.
+
 ### Session notes
 
 Each session can have a notes directory with a `README.md` for tracking context, TODOs, or anything else:

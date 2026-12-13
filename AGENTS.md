@@ -60,7 +60,7 @@ docs/               Documentation
 - `tree.rs`: tree operations (roots, children, ancestors, descendants, render); `TreeNode` struct and `format_session_tree_line` for box-drawing glyph rendering
 - `name_builder.rs`: interactive name builder with mode selection (`FullName`, `BuildFromParts`, `GitHubPr`, `JiraUrl`)
 - `store.rs`: filesystem persistence
-- `from_dirty.rs`: session creation from dirty changes (stash workflow)
+- `from_dirty.rs`: session creation from dirty changes (stash workflow); `--start-point <ref>` sets `ez_start_point` (non-`origin/` refs resolved to a SHA in the current worktree; refused when the branch already exists locally or on origin)
 - `base.rs`: `offer_default_branch_base` — when a new session's parent is the default session (or absent) and the default checkout is on a branch other than main/master, asks (`confirm_prompt`) whether to start from that branch and sets `ez_start_point`
 - `notes.rs`: per-session notes directory (`<data_dir>/ez/repos/<repo-id>/notes/<session-id>/README.md`); `ensure_notes_dir`, `open_note`, `delete_notes_dir`, `notes_readme_exists`
 - `current.rs`: current-session detection from tmux `@ez_session_name` + `@ez_repo_id` (preferred) with fallback to `@ez_session_path` and worktree paths
