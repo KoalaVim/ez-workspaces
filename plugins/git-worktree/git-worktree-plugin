@@ -163,6 +163,10 @@ resolve_start_point_with_override() {
 verify_override_start_point() {
     [ -n "$START_POINT_OVERRIDE" ] || return 0
     git -C "$REPO_PATH" rev-parse --verify "$START_POINT_OVERRIDE" >/dev/null 2>&1 && return 0
+    if [[ "$START_POINT_OVERRIDE" != origin/* ]]; then
+        json_error "Start point '$START_POINT_OVERRIDE' not found."
+        return 1
+    fi
     json_error "Start point '$START_POINT_OVERRIDE' not found after fetching from origin (a PR opened from a fork has no branch on origin)."
     return 1
 }

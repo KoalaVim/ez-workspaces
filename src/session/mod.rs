@@ -94,10 +94,16 @@ pub fn dispatch(
             new_name,
             repo,
         } => rename_session(&name, &new_name, repo.as_deref()),
-        SessionCommand::FromDirty { name, repo, parent } => from_dirty::session_from_dirty(
+        SessionCommand::FromDirty {
+            name,
+            repo,
+            parent,
+            start_point,
+        } => from_dirty::session_from_dirty(
             &name,
             repo.as_deref(),
             parent.as_deref(),
+            start_point.as_deref(),
             cd_file,
             post_cmd_file,
             on_enter,
