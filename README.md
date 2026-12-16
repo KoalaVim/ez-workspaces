@@ -48,6 +48,8 @@ From the browser, select a repo to see its sessions. Press `Alt-n` to create a n
 
 Scripts and other apps (the herdr desktop app's worktree dialog) create sessions with `ez session new <name> -r <repo> --json`: it never prompts and prints the created session, path included, as JSON.
 
+Launchers ask ez what to show with JSON queries: `ez repo list --json --sort lru --limit n` (recent repos with their branch and session count), `ez workspace list --json [--unregistered]` (project folders under the workspace roots), `ez repo branches -r <repo> --json` (branches with their worktree and session), `ez add <path> --json` (register, idempotent) and `ez repo touch <repo>`. See the [user guide](docs/user-guide.md#querying-from-a-launcher-json) for the shapes.
+
 ## How It Works
 
 Sessions are tree-structured metadata. Plugins give them physical meaning:

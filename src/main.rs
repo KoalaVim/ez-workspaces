@@ -70,7 +70,15 @@ fn main() {
             no_color: cli.no_color,
         }),
         Some(Command::Clone { url, path }) => repo::clone_repo(&url, path.as_deref()),
-        Some(Command::Add { path }) => repo::add_repo(path.as_deref()),
+        Some(Command::Add { path, json }) => repo::add_repo(path.as_deref(), json),
+        Some(Command::Workspace {
+            command:
+                cli::WorkspaceCommand::List {
+                    json,
+                    unregistered,
+                    depth,
+                },
+        }) => repo::workspace::list_workspace(json, unregistered, depth),
         Some(Command::Remove { name, purge }) => {
             repo::dispatch(cli::RepoCommand::Remove { name, purge })
         }

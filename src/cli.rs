@@ -70,6 +70,10 @@ pub enum Command {
     Add {
         /// Path to the repository (default: current directory)
         path: Option<PathBuf>,
+        /// Print the registered entry as JSON (`repo list --json`'s shape plus
+        /// `already_registered`); a repo that is already registered succeeds
+        #[arg(long)]
+        json: bool,
     },
 
     /// Remove (unregister) a repository
@@ -93,6 +97,12 @@ pub enum Command {
     Repo {
         #[command(subcommand)]
         command: RepoCommand,
+    },
+
+    /// Project folders under the configured workspace roots
+    Workspace {
+        #[command(subcommand)]
+        command: WorkspaceCommand,
     },
 
     /// Plugin management
@@ -361,9 +371,38 @@ pub enum RepoCommand {
         /// Only show repos carrying this label
         #[arg(long)]
         label: Option<String>,
-        /// Output as JSON array
+        /// Output as JSON array: [{id, name, path, is_git, default_branch,
+        /// remote_url, labels, last_accessed, branch, sessions}]
         #[arg(long)]
         json: bool,
+        /// Order: lru (most recently accessed first) or alpha (by name).
+        /// Default: registration order
+        #[arg(long, value_parser = ["lru", "alpha"])]
+        sort: Option<String>,
+        /// Show at most this many repos (applied after sorting)
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+
+    /// List a repository's branches, most recently committed first
+    #[command(alias = "br")]
+    Branches {
+        /// Repository name, ID or path (default: current repo)
+        #[arg(long, short)]
+        repo: Option<String>,
+        /// Output as JSON array: [{name, committed_at, is_default, current,
+        /// remote_only, checkout, session}]
+        #[arg(long)]
+        json: bool,
+        /// Show at most this many branches
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+
+    /// Record that a repository was just used (moves it up in `--sort lru`)
+    Touch {
+        /// Repo name, ID or path
+        name: String,
     },
 
     /// Unregister a repository
@@ -380,6 +419,23 @@ pub enum RepoCommand {
     Label {
         #[command(subcommand)]
         command: LabelCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum WorkspaceCommand {
+    /// List the project folders under the workspace roots
+    #[command(alias = "ls")]
+    List {
+        /// Output as JSON array: [{root, path, name, is_git, repo_id}]
+        #[arg(long)]
+        json: bool,
+        /// Only projects that are not registered repos
+        #[arg(long)]
+        unregistered: bool,
+        /// How many levels below each root to look
+        #[arg(long, default_value_t = 2)]
+        depth: usize,
     },
 }
 

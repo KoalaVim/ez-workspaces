@@ -48,7 +48,11 @@ docs/               Documentation
 ### repo/ - Repository Management
 - `model.rs`: `RepoIndex`, `RepoEntry` (with `is_git` field), `RepoMeta` (with `last_accessed` field)
 - `store.rs`: filesystem persistence
-- `mod.rs`: clone, add, remove, list, resolve operations
+- `mod.rs`: clone, add (`ez add --json`: no prompt, prints the entry plus `already_registered`, succeeds for a known repo), remove, resolve operations
+- `list.rs`: `ez repo list [--json] [--sort lru|alpha] [--limit n]`; `repo_json` (the item shape: `last_accessed`, `branch` read in parallel, `sessions`), shared with `add --json`; `touch_last_accessed` (`ez repo touch`, and the browsers on browse-into)
+- `workspace.rs`: `ez workspace list [--json] [--unregistered] [--depth n]`, project folders under the workspace roots with their `repo_id` (no git)
+- `branches.rs`: `ez repo branches [-r repo] [--json] [--limit n]`, local + origin-only branches with `checkout` and `session` (two git calls)
+- These JSON queries serve the herdr desktop app's "New space" dialog (dotfiles `herdr-app-new-space-popup`)
 
 ### jobs/ - Background Jobs
 - `mod.rs`: job records (`<data_dir>/jobs/<id>.json` + `.log`); `print_list` backs `ez job list [--json]` (`{dir, jobs}`, effective status, failure summary), which the herdr desktop app's sidebar watches to toast failed creates

@@ -1,5 +1,8 @@
+pub mod branches;
+pub mod list;
 pub mod model;
 pub mod store;
+pub mod workspace;
 
 use std::path::Path;
 
@@ -50,7 +53,9 @@ pub fn clone_repo(url: &str, path: Option<&Path>) -> Result<()> {
 }
 
 /// Register an existing repo or directory (default: current directory).
-pub fn add_repo(path: Option<&Path>) -> Result<()> {
+/// With `json`, print the entry in `repo list --json`'s shape plus
+/// `already_registered`, and succeed for a repo that is already registered.
+pub fn add_repo(path: Option<&Path>, json: bool) -> Result<()> {
     // Registered paths are canonical, so a symlinked argument registers its
     // target. `normalize` cannot report a missing path, so check separately.
     let target = if let Some(p) = path {
@@ -71,6 +76,14 @@ pub fn add_repo(path: Option<&Path>) -> Result<()> {
         )));
     }
 
+    if json {
+        let index = store::load_index()?;
+        if let Some(existing) = index.find_by_path(&target) {
+            log::debug!("add_repo: {} already registered", target.display());
+            return print_entry_json(existing, true);
+        }
+    }
+
     register_repo(&target, is_git)?;
 
     let repo_id = paths::repo_id_from_path(&target);
@@ -82,6 +95,14 @@ pub fn add_repo(path: Option<&Path>) -> Result<()> {
     };
     store::save_repo_meta(&repo_id, &meta)?;
 
+    if json {
+        let index = store::load_index()?;
+        let entry = index
+            .find_by_path(&target)
+            .ok_or_else(|| EzError::RepoNotFound(target.display().to_string()))?;
+        return print_entry_json(entry, false);
+    }
+
     if is_git {
         println!("{} {}", "Registered:".green(), target.display());
     } else {
@@ -92,6 +113,19 @@ pub fn add_repo(path: Option<&Path>) -> Result<()> {
             "(non-git)".dimmed()
         );
     }
+    Ok(())
+}
+
+/// Print one repo as `ez add --json` reports it.
+fn print_entry_json(entry: &RepoEntry, already_registered: bool) -> Result<()> {
+    let meta = store::load_repo_meta(&entry.id).unwrap_or_default();
+    let branch = list::read_branches(&[entry]).pop().flatten();
+    let mut item = list::repo_json(entry, &meta, branch.as_deref());
+    item["already_registered"] = serde_json::Value::Bool(already_registered);
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&item).unwrap_or_else(|_| "{}".into())
+    );
     Ok(())
 }
 
@@ -161,85 +195,24 @@ fn detect_repo_meta(path: &Path) -> RepoMeta {
 /// Dispatch repo subcommands.
 pub fn dispatch(command: RepoCommand) -> Result<()> {
     match command {
-        RepoCommand::List { label, json } => list_repos(label.as_deref(), json),
+        RepoCommand::List {
+            label,
+            json,
+            sort,
+            limit,
+        } => list::list_repos(
+            label.as_deref(),
+            json,
+            sort.as_deref().and_then(list::ListSort::parse),
+            limit,
+        ),
+        RepoCommand::Branches { repo, json, limit } => {
+            branches::list_branches(repo.as_deref(), json, limit)
+        }
+        RepoCommand::Touch { name } => list::touch_last_accessed(&resolve_repo(Some(&name))?),
         RepoCommand::Remove { name, purge } => remove_repo(&name, purge),
         RepoCommand::Label { command } => dispatch_label(command),
     }
-}
-
-fn list_repos(label_filter: Option<&str>, json: bool) -> Result<()> {
-    let index = store::load_index()?;
-    if index.repos.is_empty() {
-        if json {
-            println!("[]");
-        } else {
-            println!(
-                "{}",
-                "No repositories registered. Use `ez add` or `ez clone` to get started.".yellow()
-            );
-        }
-        return Ok(());
-    }
-
-    if json {
-        let mut items = Vec::new();
-        for repo in &index.repos {
-            let meta = store::load_repo_meta(&repo.id).unwrap_or_default();
-            if let Some(want) = label_filter {
-                if !meta.labels.iter().any(|l| l == want) {
-                    continue;
-                }
-            }
-            items.push(serde_json::json!({
-                "id": repo.id,
-                "name": repo.name,
-                "path": repo.path.display().to_string(),
-                "is_git": repo.is_git,
-                "default_branch": meta.default_branch,
-                "remote_url": meta.remote_url,
-                "labels": meta.labels,
-            }));
-        }
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&items).unwrap_or_else(|_| "[]".into())
-        );
-        return Ok(());
-    }
-
-    let mut shown = 0;
-    for repo in &index.repos {
-        if let Some(want) = label_filter {
-            let meta = store::load_repo_meta(&repo.id).unwrap_or_default();
-            if !meta.labels.iter().any(|l| l == want) {
-                continue;
-            }
-        }
-        let labels_display = if label_filter.is_none() {
-            let meta = store::load_repo_meta(&repo.id).unwrap_or_default();
-            if meta.labels.is_empty() {
-                String::new()
-            } else {
-                format!("  {}", meta.labels.join(", ").magenta())
-            }
-        } else {
-            String::new()
-        };
-        println!(
-            "{:<25} {}{}",
-            repo.name.cyan(),
-            repo.path.display(),
-            labels_display
-        );
-        shown += 1;
-    }
-
-    if shown == 0 {
-        if let Some(want) = label_filter {
-            println!("{} {}", "No repos with label".yellow(), want.bold());
-        }
-    }
-    Ok(())
 }
 
 fn dispatch_label(cmd: LabelCommand) -> Result<()> {

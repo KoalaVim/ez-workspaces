@@ -241,6 +241,8 @@ graph LR
     session --> repo
     session --> plugin
     repo --> plugin
+    repo -->|"list / branches / workspace: session store, worktree parse, git helpers"| session
+    repo --> config
 
     config --> paths
     repo --> paths

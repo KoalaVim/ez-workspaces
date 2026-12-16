@@ -2,7 +2,7 @@ pub mod domain;
 mod drill;
 mod effects;
 mod format;
-mod git;
+pub(crate) mod git;
 pub mod selector;
 mod session_loop;
 mod tui;
@@ -188,7 +188,7 @@ pub(crate) fn resolve_repo_entry(repo_path: &Path) -> Result<repo::model::RepoEn
         );
         owner
     } else {
-        repo::add_repo(Some(repo_path))?;
+        repo::add_repo(Some(repo_path), false)?;
         let index = repo::store::load_index()?;
         index.find_by_path(repo_path).cloned().ok_or_else(|| {
             EzError::Path(format!(

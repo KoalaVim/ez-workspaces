@@ -31,7 +31,9 @@ pub(crate) fn session_action_loop(
     config: &config::model::EzConfig,
     branch_cache: &BranchCache,
 ) -> Result<SessionLoopResult> {
-    touch_last_accessed(repo_entry);
+    if let Err(e) = repo::list::touch_last_accessed(repo_entry) {
+        log::debug!("session_action_loop: touch_last_accessed failed: {e}");
+    }
 
     let keybinds = &config.keybinds;
     let plugin_views = plugin::collect_plugin_views("session", config).unwrap_or_default();
@@ -189,17 +191,5 @@ pub(crate) fn session_action_loop(
             ActionResult::Cancel => return Ok(SessionLoopResult::Cancelled),
         }
         // Loop back to show updated session list
-    }
-}
-
-/// Update the repo's `last_accessed` timestamp on browse-into.
-pub(crate) fn touch_last_accessed(repo_entry: &repo::model::RepoEntry) {
-    if let Ok(mut meta) = repo::store::load_repo_meta(&repo_entry.id) {
-        meta.last_accessed = Some(chrono::Utc::now().to_rfc3339());
-        let _ = repo::store::save_repo_meta(&repo_entry.id, &meta);
-        log::debug!(
-            "touch_last_accessed: updated last_accessed for repo '{}'",
-            repo_entry.id
-        );
     }
 }

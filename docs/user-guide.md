@@ -441,6 +441,37 @@ With `--background` too, it returns as soon as the job starts and prints `{name,
 
 If the named bind is unavailable (plugin disabled, tmux not installed), ez silently falls back to `cd`.
 
+#### Querying from a launcher (JSON)
+
+These commands answer a launcher (the herdr desktop app's "New space" dialog) with one JSON value on stdout. They never prompt and never fetch; errors are one `ez: ...` line on stderr with a nonzero exit.
+
+```bash
+# Registered repos, most recently used first (also --sort alpha; default: registration order)
+ez repo list --json --sort lru --limit 10
+# [{id, name, path, is_git, default_branch, remote_url, labels,
+#   last_accessed, branch, sessions}]
+# last_accessed: RFC 3339, the registration time when never accessed
+# branch: the main checkout's branch, null when detached or not git
+# sessions: how many sessions the repo has (a repo never browsed counts its default one)
+
+# Project folders under the workspace roots, marked with their registered repo
+ez workspace list --json [--unregistered] [--depth 2]
+# [{root, path, name, is_git, repo_id}]   repo_id: null when not registered
+
+# A repo's branches, newest commit first (local, plus those only on origin)
+ez repo branches -r api --json [--limit 50]
+# [{name, committed_at, is_default, current, remote_only, checkout, session}]
+
+# Register without prompting; a repo that is already registered succeeds too
+ez add ~/workspace/scratch --json
+# {...a repo list item..., already_registered: false|true}
+
+# Mark a repo as just used (moves it to the top of --sort lru)
+ez repo touch api
+```
+
+`workspace list` runs no git: a folder with a `.git` entry (or one registered as a non-git repo) is a project and is not descended into; hidden folders and symlinks are skipped, and registered session worktrees are left out. `repo branches` runs exactly two git commands (`for-each-ref` and `worktree list --porcelain`); `checkout` is the worktree that has the branch checked out and `session` the ez session there, both `null` otherwise. `--sort` and `--limit` also apply to the text `ez repo list`.
+
 ### Zellij Plugin
 
 The `zellij` plugin is the zellij counterpart of the tmux plugin: every ez session gets a zellij session named `<repo>__<session>` (shortened when zellij's socket path can't hold it, see below), created detached at the session's worktree.

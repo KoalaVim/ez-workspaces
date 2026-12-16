@@ -2109,7 +2109,7 @@ pub fn build_worktree_info(
 ///   worktree /path/to/wt
 ///   HEAD abc123...
 ///   detached
-fn parse_worktree_list_porcelain(output: &str) -> Vec<UnmanagedWorktree> {
+pub(crate) fn parse_worktree_list_porcelain(output: &str) -> Vec<UnmanagedWorktree> {
     let mut result = Vec::new();
     let mut current_path: Option<PathBuf> = None;
     let mut current_branch: Option<String> = None;

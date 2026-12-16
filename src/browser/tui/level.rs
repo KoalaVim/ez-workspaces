@@ -12,7 +12,6 @@ use crate::browser::domain::rows;
 use crate::browser::domain::session_rows::session_rows;
 use crate::browser::domain::{Row, RowKind};
 use crate::browser::git::read_head_branch;
-use crate::browser::session_loop::touch_last_accessed;
 use crate::browser::{resolve_repo_entry, BranchCache, SortMode};
 use crate::config::model::EzConfig;
 use crate::error::{EzError, Result};
@@ -372,7 +371,9 @@ fn load_sessions(
     let lap = |what: &str| log::debug!("load_sessions: {what} at {:?}", t.elapsed());
     let entry = resolve_repo_entry(path)?;
     if touch {
-        touch_last_accessed(&entry);
+        if let Err(e) = crate::repo::list::touch_last_accessed(&entry) {
+            log::debug!("touch_last_accessed failed: {e}");
+        }
     }
     let tree = session::ensure_default_session(&entry.id, &entry.path)?;
     let rendered = match sort {
